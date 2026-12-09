@@ -5,15 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vitrine do WhatsApp · Drogaria Benfica</title>
 <script>
-// Tema: ?tema=escuro ou ?tema=claro (para o iframe do Prisme Chatbot); sem parametro, segue o sistema.
+// Tema: sempre claro. O escuro so entra quando a URL pede (?tema=escuro), que e o caso
+// do iframe do Prisme Chatbot com o tema escuro da plataforma ligado.
 (function(){
-  // Dentro de um iframe (Prisme Chatbot) o padrao e claro, que e o tema padrao da plataforma;
-  // o tema escuro da plataforma passa ?tema=escuro na URL do iframe. Sozinha, a pagina segue o sistema.
   var q = new URLSearchParams(location.search).get('tema');
-  var emIframe = false; try{ emIframe = window.self !== window.top; }catch(e){ emIframe = true; }
-  var escuro = q ? /^(escuro|dark)$/i.test(q)
-             : (!emIframe && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  if (escuro) document.documentElement.setAttribute('data-theme', 'dark');
+  if (q && /^(escuro|dark)$/i.test(q)) document.documentElement.setAttribute('data-theme', 'dark');
 })();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -48,6 +44,7 @@
     --hover:rgba(255,255,255,.06); --sombra:0 6px 24px rgba(0,0,0,.5);
   }
   *{box-sizing:border-box}
+  [hidden]{display:none !important}
   html,body{height:100%}
   body{margin:0;background:var(--bg);color:var(--txt);
     font:14px/1.43 Nunito,Roboto,Helvetica,Arial,sans-serif;letter-spacing:.14px}
@@ -130,6 +127,18 @@
   .cel img{width:100%;height:118px;object-fit:contain;background:#fff;display:block}
   .cel .leg{font-size:11px;color:var(--fraco);padding:5px 7px;line-height:1.3;overflow:hidden;
     white-space:nowrap;text-overflow:ellipsis}
+  /* fotos do catalogo */
+  .numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 14px}
+  .num{background:var(--bg);border:1px solid var(--linha);border-radius:var(--raio);padding:10px 12px}
+  .num b{display:block;font-size:20px;line-height:1.25;color:var(--titulo);font-weight:700}
+  .num span{font-size:12px;color:var(--fraco)}
+  .prog{height:8px;background:var(--linha);border-radius:999px;overflow:hidden;margin-top:12px}
+  .prog>i{display:block;height:100%;width:0;background:var(--primaria);transition:width .2s}
+  .tira{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .tira img{width:56px;height:56px;border-radius:8px;border:1px solid var(--linha);background:#fff;object-fit:contain}
+  details.rel{margin-top:10px;font-size:12.5px;color:var(--fraco)}
+  details.rel summary{cursor:pointer;color:var(--primaria);font-weight:700}
+  details.rel li{margin:2px 0}
 </style>
 </head>
 <body>
@@ -194,9 +203,41 @@
   acima sai do ar. Histórico não é apagado, só desativado.</p>
 </section>
 
+<section id="sec-fotos">
+  <h2>Fotos do catálogo <span class="cont" id="fotos-cont"></span></h2>
+  <div class="numeros" id="fotos-num"></div>
+  <p class="nota" style="margin-top:0">Fotos que aparecem nas listas, na tela do produto e no carrinho do WhatsApp.
+  O nome de cada arquivo precisa ser o código de barras do produto, por exemplo
+  <span class="mono">7896004709031.jpg</span>.</p>
+  <div class="barra" style="margin-top:12px">
+    <button id="fotos-pasta" class="primario">Escolher pasta</button>
+    <button id="fotos-arqs">Escolher arquivos</button>
+    <button id="fotos-status" class="neutro">Atualizar números</button>
+  </div>
+  <div id="fotos-sel"></div>
+  <div class="barra" id="fotos-acoes" style="margin-top:12px" hidden>
+    <button id="fotos-enviar" class="primario">Enviar fotos</button>
+    <button id="fotos-parar" class="neutro" hidden>Parar</button>
+  </div>
+  <div class="prog" id="fotos-prog" hidden><i></i></div>
+  <div id="fotos-msg"></div>
+  <div class="tira" id="fotos-tira"></div>
+  <div id="fotos-rel"></div>
+  <div class="barra" style="margin-top:14px">
+    <button id="fotos-vitrine" class="mini neutro">Copiar as fotos atuais da vitrine para o catálogo</button>
+    <button id="fotos-resolver" class="mini neutro">Religar fotos aos produtos agora</button>
+  </div>
+  <p class="nota">Cada foto é recortada no seu navegador: fundo branco, quadrada, 160 px para listas e
+  carrinho e até 480 px para a tela do produto. Foto escolhida na vitrine também entra no catálogo ao
+  publicar e tem prioridade sobre a do pacote. "Remover foto" na vitrine tira a foto do catálogo, e um
+  pacote novo não traz de volta.</p>
+</section>
+
 </div>
 
 <input type="file" id="picker" accept="image/*" hidden>
+<input type="file" id="fotos-picker-pasta" webkitdirectory multiple hidden>
+<input type="file" id="fotos-picker-arqs" accept="image/*" multiple hidden>
 
 <script>
 (function(){
@@ -294,9 +335,14 @@
     var it = achar(id);
     if (!it) return;
     try{
+      // versao do catalogo (160 e 480, sem cortar o produto) antes do processar,
+      // que revoga o blob da imagem no fim
+      var lib = null;
+      try{ lib = await normalizar(src); }catch(e){ lib = null; }
       var r = await processar(src);
       it.thumb_b64 = r.thumb_b64; it.bytes = r.bytes;
       it.largura = r.largura; it.altura = r.altura;
+      if (lib){ it.lib = lib; it.libNova = true; it.libRemover = false; }
       aberto = null; imgTermo = null; limparBusca();
       pintarVitrine();
       aviso('Foto de ' + esc(it.title) + ' pronta: ' + (r.bytes/1024).toFixed(1) + ' KB.');
@@ -472,7 +518,8 @@
       aberto = null; imgTermo = null; limparBusca(); pintarVitrine();
     } else if (d.tirafoto != null){
       var it = achar(+d.tirafoto);
-      if (it){ it.thumb_b64 = ''; it.bytes = 0; }
+      // ao publicar, a foto tambem sai do catalogo e fica bloqueada para pacotes
+      if (it){ it.thumb_b64 = ''; it.bytes = 0; it.lib = null; it.libNova = false; it.libRemover = !!it.ean; }
       pintarVitrine();
     }
   });
@@ -592,6 +639,13 @@
         txt: r.ok ? (Math.round(r.bytes/1024*10)/10 + ' KB, ' + r.mime) : (r.erro || 'sem resposta') }; });
     await t('Buscar imagens no Google (Serper)', { acao:'imagens', termo:'cimegripe' },
       function(r){ return { ok:r.ok === true && r.total > 0, txt: r.ok ? (r.total + ' imagens') : (r.erro || 'sem resposta') }; });
+    linhas.push(['Fotos do catálogo', null, 'testando...']); pinta();
+    try{
+      var sf = await apiFotos({ acao:'status' });
+      linhas[linhas.length-1] = ['Fotos do catálogo', typeof sf.fotos === 'number',
+        mil(sf.fotos) + ' fotos, ' + mil(sf.produtos_com_foto) + ' produtos com foto'];
+    }catch(e){ linhas[linhas.length-1] = ['Fotos do catálogo', false, e.message]; }
+    pinta();
     $('testar').disabled = false;
   });
 
@@ -623,8 +677,10 @@
           + (ok < total ? ' Os recusados estão marcados na lista acima.' : ''), ok < total ? 'al' : '');
         $('publicar').disabled = ok === 0;
       } else {
-        aviso('Vitrine publicada: ' + ok + ' produtos na loja ' + r.loja + '.');
+        var extra = await sincronizarCatalogo();
+        aviso('Vitrine publicada: ' + ok + ' produtos na loja ' + r.loja + '.' + extra);
         $('publicar').disabled = true;
+        statusFotos();
       }
     }catch(err){ aviso('Falhou: ' + err.message, 'erro'); }
     $('simular').disabled = false;
@@ -636,7 +692,349 @@
     enviar(false);
   });
 
+  // ---------- fotos do catalogo (biblioteca por codigo de barras) ----------
+  // As fotos vivem no Supabase (benfica.foto, por EAN). O webhook fotos-benfica grava
+  // em lotes e o resolver liga cada produto do ERP a uma foto pelos codigos de barras.
+  var LOTE_FOTOS = 20, THUMB = 160, GRANDE = 480;
+  var fsel = { validos:[], ignorados:[], duplicados:[] };
+  var fparar = false, fenviando = false;
+  // Caixas genericas da Benfica para remedio de receita (vieram repetidas no pacote de 09/12/2026).
+  // Nao mostram o produto: entram no catalogo marcadas como "generica", com a tarja.
+  var GENERICAS = {
+    '7dacb3e6994df68d912a7bef879f0113eed6cecfa4e17bb5e90da79c92bd1d71': 'rx-vermelha',
+    'f802f8fe87e6f6abc97f76619114e73b018a243171186c5cd6fa69970c80afff': 'rx-vermelha-generico',
+    '8240f0f1d9f8cd2aea5b8e028a68cc8843975e2395c7fa127d440a17f0105f78': 'rx-preta',
+    '56ef73b9bd8140bdda6b147f3d8a8b33e40de8ed9cab469807ce9c157f70a157': 'rx-preta-generico'
+  };
+  var REPETIDA_MIN = 5;   // a mesma imagem em 5 ou mais codigos de barras nao e foto do produto
+  async function sha256(file){
+    var buf = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return Array.prototype.map.call(new Uint8Array(buf), function(b){ return ('0' + b.toString(16)).slice(-2); }).join('');
+  }
+
+  function mil(n){ return Number(n || 0).toLocaleString('pt-BR'); }
+  function hoje(){ return new Date().toISOString().slice(0, 10); }
+  function fotosMsg(t, tipo){ $('fotos-msg').innerHTML = t ? '<div class="aviso ' + (tipo || '') + '">' + t + '</div>' : ''; }
+  function urlFotos(){ return $('url').value.trim().replace(/carga-destaques-benfica\/?$/, 'fotos-benfica'); }
+
+  async function apiFotos(corpo, tentativas){
+    var url = urlFotos(), token = $('token').value.trim();
+    if (!url || !token) throw new Error('Preencha a URL e o segredo na Conexão.');
+    var n = tentativas || 1, ultimo = null;
+    for (var i = 0; i < n; i++){
+      try{
+        var res = await fetch(url, { method:'POST',
+          headers:{ 'content-type':'application/json', 'x-carga-token': token }, body: JSON.stringify(corpo) });
+        var txt = await res.text();
+        if (!res.ok) throw new Error('o webhook de fotos respondeu ' + res.status + '. ' + txt.slice(0, 200));
+        return JSON.parse(txt);
+      }catch(e){
+        ultimo = e;
+        if (i < n - 1) await new Promise(function(ok){ setTimeout(ok, 1500 * (i + 1)); });
+      }
+    }
+    throw ultimo;
+  }
+
+  // "7896422524643.webp", "7896422524643_2.png", "07033...jpg" -> EAN sem zeros a esquerda
+  function eanDoArquivo(nome){
+    var m = String(nome || '').match(/^(\d+)/);
+    var e = m ? m[1].replace(/^0+/, '') : '';
+    return /^[1-9]\d{5,15}$/.test(e) ? e : '';
+  }
+
+  // ---------- normalizacao: quadrado branco, produto centralizado, sem margem sobrando ----------
+  async function abrirImagem(fonte){
+    if (fonte instanceof Blob) return await createImageBitmap(fonte);
+    return await new Promise(function(ok, falha){
+      var im = new Image();
+      im.onload = function(){ ok(im); };
+      im.onerror = function(){ falha(new Error('imagem ilegível')); };
+      im.src = fonte;
+    });
+  }
+  // area util da foto: ignora a margem branca (ou transparente, que vira branca)
+  function areaUtil(img){
+    var W = img.width, H = img.height, s = Math.min(1, 400 / Math.max(W, H));
+    var w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
+    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    var cx = cv.getContext('2d', { willReadFrequently:true });
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+    var d = cx.getImageData(0, 0, w, h).data, x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for (var y = 0; y < h; y++){
+      for (var x = 0; x < w; x++){
+        var i = (y * w + x) * 4;
+        if (d[i] < 243 || d[i+1] < 243 || d[i+2] < 243){
+          if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < 0) return { x:0, y:0, w:W, h:H };
+    x0 = Math.max(0, x0 - 1); y0 = Math.max(0, y0 - 1); x1 = Math.min(w - 1, x1 + 1); y1 = Math.min(h - 1, y1 + 1);
+    return { x: x0 / s, y: y0 / s, w: (x1 - x0 + 1) / s, h: (y1 - y0 + 1) / s };
+  }
+  function desenhar(img, a, lado, qualidade){
+    var interno = Math.round(lado * 0.88);                       // 6% de respiro de cada lado
+    var fator = Math.min(interno / a.w, interno / a.h, 1.25);    // amplia pouco quando a foto e pequena
+    var dw = Math.max(1, Math.round(a.w * fator)), dh = Math.max(1, Math.round(a.h * fator));
+    var src = document.createElement('canvas');
+    src.width = Math.max(1, Math.round(a.w)); src.height = Math.max(1, Math.round(a.h));
+    var sx = src.getContext('2d');
+    sx.fillStyle = '#fff'; sx.fillRect(0, 0, src.width, src.height);
+    sx.drawImage(img, a.x, a.y, a.w, a.h, 0, 0, src.width, src.height);
+    while (src.width > dw * 2 && src.height > dh * 2){           // reduz em etapas: fica mais nitido
+      var meio = document.createElement('canvas');
+      meio.width = Math.round(src.width / 2); meio.height = Math.round(src.height / 2);
+      var mx = meio.getContext('2d'); mx.imageSmoothingQuality = 'high';
+      mx.drawImage(src, 0, 0, meio.width, meio.height);
+      src = meio;
+    }
+    var cv = document.createElement('canvas'); cv.width = lado; cv.height = lado;
+    var c = cv.getContext('2d');
+    c.fillStyle = '#fff'; c.fillRect(0, 0, lado, lado); c.imageSmoothingQuality = 'high';
+    c.drawImage(src, Math.round((lado - dw) / 2), Math.round((lado - dh) / 2), dw, dh);
+    var q = qualidade, b64 = '';
+    for (var i = 0; i < 6; i++){
+      b64 = cv.toDataURL('image/jpeg', q).split(',')[1];
+      if (b64.length <= 85000 || q <= 0.4) break;               // a Meta corta imagem acima de 100 KB
+      q -= 0.08;
+    }
+    return b64;
+  }
+  async function normalizar(fonte){
+    var img = await abrirImagem(fonte);
+    try{
+      var a = areaUtil(img);
+      var ladoGrande = Math.min(GRANDE, Math.max(240, Math.round(Math.max(a.w, a.h) * 1.14)));
+      return { thumb: desenhar(img, a, THUMB, 0.72), grande: desenhar(img, a, ladoGrande, 0.75), w: img.width, h: img.height };
+    } finally {
+      if (img.close) img.close();
+    }
+  }
+
+  // ---------- selecao de arquivos ----------
+  async function selecionar(lista){
+    var porEan = {}, ignorados = [], duplicados = [];
+    var soCodigo = function(nome){ return /^\d+\.[^.]+$/.test(nome); };
+    Array.prototype.forEach.call(lista, function(f){
+      if (/^\./.test(f.name)) return;                                   // arquivos ocultos do sistema
+      if (!/^image\//.test(f.type) && !/\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name)){
+        ignorados.push({ nome:f.name, motivo:'não é imagem' }); return;
+      }
+      var e = eanDoArquivo(f.name);
+      if (!e){ ignorados.push({ nome:f.name, motivo:'o nome não é um código de barras' }); return; }
+      var atual = porEan[e];
+      if (atual){
+        if (soCodigo(f.name) && !soCodigo(atual.name)){ duplicados.push({ nome:atual.name, motivo:'repetido (' + e + ')' }); porEan[e] = f; }
+        else duplicados.push({ nome:f.name, motivo:'repetido (' + e + ')' });
+        return;
+      }
+      porEan[e] = f;
+    });
+    var validos = Object.keys(porEan).map(function(e){ return { ean:e, file:porEan[e] }; });
+    // assinatura de cada arquivo: separa caixa generica de foto do produto
+    $('fotos-sel').innerHTML = '<p class="nota" style="margin-top:12px">Analisando ' + mil(validos.length) + ' arquivos...</p>';
+    $('fotos-acoes').hidden = true;
+    var conta = {};
+    for (var i = 0; i < validos.length; i++){
+      try{ validos[i].hash = await sha256(validos[i].file); }catch(e){ validos[i].hash = ''; }
+      if (validos[i].hash) conta[validos[i].hash] = (conta[validos[i].hash] || 0) + 1;
+    }
+    var nGen = 0;
+    validos.forEach(function(v){
+      var rotulo = GENERICAS[v.hash] || (v.hash && conta[v.hash] >= REPETIDA_MIN ? 'repetida' : '');
+      v.tipo = rotulo ? 'generica' : 'foto'; v.generica = rotulo || null;
+      if (rotulo) nGen++;
+    });
+    fsel = { validos: validos, ignorados: ignorados, duplicados: duplicados };
+    var total = validos.length + ignorados.length + duplicados.length;
+    var h = '<p class="nota" style="margin-top:12px">' + mil(total) + ' arquivos: <b>' + mil(validos.length - nGen)
+      + ' fotos de produto</b>' + (nGen ? ', ' + mil(nGen) + ' caixas genéricas de remédio de receita' : '')
+      + (duplicados.length ? ', ' + mil(duplicados.length) + ' repetidas' : '')
+      + (ignorados.length ? ', ' + mil(ignorados.length) + ' ignoradas' : '') + '.</p>';
+    h += listaProblemas(ignorados.concat(duplicados), 'Ver arquivos fora da carga');
+    $('fotos-sel').innerHTML = h;
+    $('fotos-acoes').hidden = !fsel.validos.length;
+    $('fotos-enviar').textContent = 'Enviar ' + mil(fsel.validos.length) + ' fotos';
+    $('fotos-enviar').disabled = false;
+    $('fotos-rel').innerHTML = ''; $('fotos-tira').innerHTML = ''; fotosMsg('');
+  }
+  function listaProblemas(itens, titulo){
+    if (!itens.length) return '';
+    var mostra = itens.slice(0, 200).map(function(x){ return '<li><span class="mono">' + esc(x.nome) + '</span>: ' + esc(x.motivo) + '</li>'; }).join('');
+    return '<details class="rel"><summary>' + esc(titulo) + ' (' + mil(itens.length) + ')</summary><ul>' + mostra
+      + (itens.length > 200 ? '<li>... e mais ' + mil(itens.length - 200) + ' no relatório</li>' : '') + '</ul></details>';
+  }
+  function linkCsv(itens){
+    if (!itens.length) return '';
+    var csv = 'arquivo;motivo\n' + itens.map(function(x){ return '"' + String(x.nome).replace(/"/g, '""') + '";"' + String(x.motivo).replace(/"/g, '""') + '"'; }).join('\n');
+    var url = URL.createObjectURL(new Blob(['﻿' + csv], { type:'text/csv;charset=utf-8' }));
+    return '<p class="nota"><a href="' + url + '" download="fotos-relatorio-' + hoje() + '.csv">Baixar relatório (CSV)</a></p>';
+  }
+  function pintarTira(b64s){
+    $('fotos-tira').innerHTML = b64s.map(function(b){ return '<img alt="" src="data:image/jpeg;base64,' + b + '">'; }).join('');
+  }
+
+  // ---------- envio em lotes ----------
+  async function enviarFotos(){
+    if (fenviando || !fsel.validos.length) return;
+    fenviando = true; fparar = false;
+    ['fotos-enviar','fotos-pasta','fotos-arqs','fotos-vitrine','fotos-resolver'].forEach(function(id){ $(id).disabled = true; });
+    $('fotos-parar').hidden = false; $('fotos-parar').disabled = false; $('fotos-prog').hidden = false;
+    $('fotos-rel').innerHTML = '';
+    var lote = 'pacote-' + hoje();
+    var tot = fsel.validos.length, feitos = 0, ultimas = [], emVoo = null;
+    var r = { gravadas:0, curadoria:0, bloqueadas:0, problemas:[] };
+    function progresso(){
+      $('fotos-prog').firstChild.style.width = Math.round(feitos * 100 / tot) + '%';
+      fotosMsg('Enviando ' + mil(feitos) + ' de ' + mil(tot) + ' · gravadas ' + mil(r.gravadas)
+        + (r.problemas.length ? ' · problemas ' + mil(r.problemas.length) : ''), '');
+    }
+    async function despachar(fotos, qtd){
+      try{
+        var res = await apiFotos({ acao:'lote', lote:lote, origem:'pacote', fotos:fotos }, 3);
+        if (!res.ok) throw new Error(res.erro || (res.error && res.error.message) || 'resposta inesperada');
+        r.gravadas += res.gravadas || 0;
+        r.curadoria += res.mantidas_curadoria || 0;
+        r.bloqueadas += res.mantidas_bloqueadas || 0;
+        (res.recusadas || []).forEach(function(x){ r.problemas.push({ nome:x.ean, motivo:'recusada: ' + x.motivo }); });
+      }catch(e){
+        fotos.forEach(function(f){ r.problemas.push({ nome:f.arquivo, motivo:'envio falhou: ' + e.message }); });
+      }
+      feitos += qtd; progresso();
+    }
+    progresso();
+    for (var i = 0; i < tot && !fparar; i += LOTE_FOTOS){
+      var fatia = fsel.validos.slice(i, i + LOTE_FOTOS), fotos = [];
+      for (var k = 0; k < fatia.length; k++){
+        try{
+          var nf = await normalizar(fatia[k].file);
+          fotos.push({ ean:fatia[k].ean, thumb:nf.thumb, grande:nf.grande, arquivo:fatia[k].file.name, w:nf.w, h:nf.h,
+                       tipo:fatia[k].tipo, generica:fatia[k].generica });
+          ultimas.unshift(nf.thumb); if (ultimas.length > 12) ultimas.pop();
+        }catch(e){ r.problemas.push({ nome:fatia[k].file.name, motivo:'arquivo ilegível' }); }
+      }
+      if (emVoo) await emVoo;                      // um lote no ar enquanto o proximo e preparado
+      pintarTira(ultimas);
+      if (fotos.length) emVoo = despachar(fotos, fatia.length);
+      else { emVoo = null; feitos += fatia.length; progresso(); }
+    }
+    if (emVoo) await emVoo;
+    var txt = (fparar ? 'Parado no meio. ' : '') + mil(r.gravadas) + ' fotos gravadas no catálogo.';
+    if (r.curadoria) txt += ' ' + mil(r.curadoria) + ' mantidas porque a curadoria já tinha escolhido outra.';
+    if (r.bloqueadas) txt += ' ' + mil(r.bloqueadas) + ' ignoradas porque a curadoria tinha removido.';
+    fotosMsg(txt + ' Ligando as fotos aos produtos do ERP...', '');
+    var lig = await religar(false);
+    fotosMsg(txt + ' ' + lig.txt, (r.problemas.length || !lig.ok) ? 'al' : '');
+    var todos = r.problemas.concat(fsel.ignorados, fsel.duplicados);
+    $('fotos-rel').innerHTML = listaProblemas(r.problemas, 'Ver problemas no envio') + linkCsv(todos);
+    $('fotos-parar').hidden = true;
+    ['fotos-pasta','fotos-arqs','fotos-vitrine','fotos-resolver'].forEach(function(id){ $(id).disabled = false; });
+    $('fotos-acoes').hidden = true;
+    fsel = { validos:[], ignorados:[], duplicados:[] };
+    fenviando = false;
+    statusFotos();
+  }
+
+  async function religar(forcar){
+    try{
+      var res = await apiFotos({ acao:'resolver', forcar: !!forcar }, 2);
+      var rpc = res.rpc || {};
+      if (rpc.ok){
+        return { ok:true, txt: mil(res.produtos_ligados) + ' produtos do ERP estão com foto.'
+          + (res.fotos_sem_produto ? ' ' + mil(res.fotos_sem_produto) + ' fotos ainda não têm produto no ERP.' : '') };
+      }
+      return { ok:false, txt: 'Não consegui ligar as fotos: ' + (rpc.erro || (rpc.error && rpc.error.message) || 'resposta inesperada') };
+    }catch(e){ return { ok:false, txt: 'Não consegui ligar as fotos: ' + e.message }; }
+  }
+
+  async function statusFotos(){
+    if (!$('url').value.trim() || !$('token').value.trim()) return;
+    try{
+      var s = await apiFotos({ acao:'status' });
+      var nums = [
+        [mil(s.fotos_reais), 'fotos de produto'],
+        [mil(s.genericas), 'caixas genéricas (receita)'],
+        [mil(s.produtos_foto_real), 'produtos do ERP com foto real'],
+        [mil(s.produtos_com_foto), 'produtos com foto ou caixa'],
+        [mil((s.por_origem && s.por_origem.curadoria) || 0), 'escolhidas na curadoria']
+      ];
+      $('fotos-num').innerHTML = nums.map(function(n){
+        return '<div class="num"><b>' + esc(n[0]) + '</b><span>' + esc(n[1]) + '</span></div>';
+      }).join('');
+      $('fotos-cont').textContent = s.carregado_em ? 'última carga ' + new Date(s.carregado_em).toLocaleString('pt-BR') : '';
+    }catch(e){
+      $('fotos-num').innerHTML = ''; $('fotos-cont').textContent = '';
+    }
+  }
+
+  // foto escolhida (ou removida) na vitrine vai para o catalogo ao publicar
+  async function sincronizarCatalogo(){
+    var novas = itens.filter(function(x){ return x.libNova && x.lib && x.ean; });
+    var tirar = itens.filter(function(x){ return x.libRemover && x.ean; });
+    var extra = '';
+    if (novas.length){
+      try{
+        var rf = await apiFotos({ acao:'lote', origem:'curadoria', lote:'curadoria-' + hoje(),
+          fotos: novas.map(function(x){ return { ean:x.ean, pid:x.product_id, thumb:x.lib.thumb, grande:x.lib.grande,
+            arquivo:'curadoria', w:x.lib.w, h:x.lib.h }; }) }, 2);
+        novas.forEach(function(x){ x.libNova = false; });
+        extra += ' ' + mil(rf.gravadas) + ' foto(s) também foram para o catálogo.';
+      }catch(e){ extra += ' As fotos novas não foram para o catálogo: ' + e.message; }
+    }
+    if (tirar.length){
+      try{
+        var rd = await apiFotos({ acao:'desativar', eans: tirar.map(function(x){ return x.ean; }) }, 2);
+        tirar.forEach(function(x){ x.libRemover = false; });
+        extra += ' ' + mil(rd.desativadas) + ' foto(s) removidas do catálogo.';
+      }catch(e){ extra += ' Não consegui tirar do catálogo: ' + e.message; }
+    }
+    return extra;
+  }
+
+  $('fotos-pasta').addEventListener('click', function(){ $('fotos-picker-pasta').click(); });
+  $('fotos-arqs').addEventListener('click', function(){ $('fotos-picker-arqs').click(); });
+  ['fotos-picker-pasta', 'fotos-picker-arqs'].forEach(function(id){
+    $(id).addEventListener('change', function(e){
+      if (e.target.files && e.target.files.length) selecionar(e.target.files);
+      e.target.value = '';
+    });
+  });
+  $('fotos-enviar').addEventListener('click', enviarFotos);
+  $('fotos-parar').addEventListener('click', function(){
+    fparar = true; this.disabled = true; fotosMsg('Parando depois do lote atual...', 'al');
+  });
+  $('fotos-status').addEventListener('click', statusFotos);
+  $('fotos-resolver').addEventListener('click', async function(){
+    var b = this; b.disabled = true;
+    fotosMsg('Ligando as fotos aos produtos do ERP...', '');
+    var l = await religar(false);
+    fotosMsg(l.txt, l.ok ? '' : 'erro');
+    statusFotos(); b.disabled = false;
+  });
+  // copia as fotos que ja estao na vitrine (escolhidas a mao) para o catalogo, como curadoria
+  $('fotos-vitrine').addEventListener('click', async function(){
+    var b = this; b.disabled = true;
+    fotosMsg('Lendo a vitrine que está no ar...', '');
+    try{
+      var r = await api({ acao:'vitrine' });
+      var com = (r.itens || []).filter(function(d){ return d.thumb_b64 && d.ean; });
+      if (!com.length){ fotosMsg('A vitrine não tem foto para copiar.', 'al'); b.disabled = false; return; }
+      var fotos = [];
+      for (var i = 0; i < com.length; i++){
+        var nv = await normalizar('data:image/jpeg;base64,' + com[i].thumb_b64);
+        fotos.push({ ean:com[i].ean, pid:com[i].product_id, thumb:nv.thumb, grande:nv.grande, arquivo:'vitrine', w:nv.w, h:nv.h });
+      }
+      var res = await apiFotos({ acao:'lote', origem:'curadoria', lote:'curadoria-vitrine', fotos:fotos }, 2);
+      fotosMsg(mil(res.gravadas) + ' foto(s) da vitrine copiadas para o catálogo como curadoria.', res.ok ? '' : 'erro');
+      statusFotos();
+    }catch(e){ fotosMsg('Não consegui copiar: ' + e.message, 'erro'); }
+    b.disabled = false;
+  });
+  window.addEventListener('beforeunload', function(e){ if (fenviando){ e.preventDefault(); e.returnValue = ''; } });
+
   pintarVitrine();
+  statusFotos();
 })();
 </script>
 </body>
