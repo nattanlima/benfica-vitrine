@@ -16,7 +16,7 @@ var P = (function () {
   return o;
 })();
 var CTX = {
-  userId: P.userId || '', ticketId: P.ticketId || '', contactNumber: P.contactNumber || '',
+  userId: P.user_LoggedIn || P.userId || '', ticketId: P.ticketId || '', contactNumber: P.contactNumber || '',
   contactCPFCNPJ: P.contactCPFCNPJ || '', companyId: P.companyId || '', connectionId: P.ticket_connectionId || '', ticket_UUID: P.ticket_UUID || ''
 };
 
