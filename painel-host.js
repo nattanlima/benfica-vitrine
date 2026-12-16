@@ -1,9 +1,10 @@
 /* Painel de pedidos da Drogaria Benfica: deixa o iframe do painel sair da coluna do ticket
-   (janela solta que se arrasta, ou tela cheia). Só age no iframe cujo endereço tem
+   (janela solta que se arrasta, ou tela cheia) e envia ao cliente, como o atendente logado,
+   o produto ou o orçamento que o atendente confirmou no painel. Só age no iframe cujo endereço tem
    "benfica-vitrine/painel"; qualquer outro iframe ou empresa do bot fica igual. */
 (function () {
   if (window.__benficaPainel) return;
-  window.__benficaPainel = 2;
+  window.__benficaPainel = 3;
   var ALVO = /benfica-vitrine\/painel/;
   var CHAVE = 'benficaPainelGeo';
   var G = (function () { try { return JSON.parse(localStorage.getItem(CHAVE) || '{}') || {}; } catch (e) { return {}; } })();
@@ -55,7 +56,41 @@
       f.style.cssText = base;
     }
   }
-  function estado(src) { try { src.postMessage({ prismePainel: 1, tipo: 'estado', modo: modo }, '*'); } catch (e) {} }
+
+  /* Envio ao cliente: usa a sessão do atendente no Prisme, igual a digitar no chat.
+     Só para o ticket que está na URL do próprio iframe, e só com o ticket aberto (aceito). */
+  function daUrl(f, nome) { var m = (f.src || '').match(new RegExp('[?&]' + nome + '=([^&#]*)')); try { return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return ''; } }
+  function token() { try { return JSON.parse(localStorage.getItem('token') || 'null'); } catch (e) { return null; } }
+  function erroDe(r) { return r.json().then(function (j) { return (j && (j.error || j.message)) || ('HTTP ' + r.status); }, function () { return 'HTTP ' + r.status; }); }
+  function enviar(f, d, src) {
+    var fim = function (ok, erro) { try { src.postMessage({ prismePainel: 1, tipo: 'enviado', pedido: d.pedido, ok: ok, erro: erro || '' }, '*'); } catch (e) {} };
+    var tid = daUrl(f, 'ticketId'), api = daUrl(f, 'backendURL'), tk = token();
+    if (!tid || String(d.ticketId) !== tid) return fim(false, 'ticket');
+    if (!/^https:\/\/api\d*\.prismeapp\.com\.br$/.test(api) || !tk) return fim(false, 'sessao');
+    var H = { Authorization: 'Bearer ' + tk };
+    fetch(api + '/tickets/' + tid, { headers: H }).then(function (r) {
+      if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'sessao' : 'ticket');
+      return r.json();
+    }).then(function (t) {
+      if (!t || t.status !== 'open') throw new Error('ticket_nao_aberto');
+      var passos = Promise.resolve();
+      if (d.imagem && d.imagem.b64) passos = passos.then(function () {
+        var bin = atob(d.imagem.b64), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        var fd = new FormData();
+        fd.append('fromMe', 'true');
+        fd.append('body', String(d.legenda || ''));
+        fd.append('medias', new File([arr], String(d.imagem.nome || 'imagem.jpg'), { type: String(d.imagem.mime || 'image/jpeg') }));
+        return fetch(api + '/messages/' + tid, { method: 'POST', headers: H, body: fd }).then(function (r) { if (!r.ok) return erroDe(r).then(function (m) { throw new Error(m); }); });
+      });
+      if (d.texto) passos = passos.then(function () {
+        return fetch(api + '/messages/' + tid, { method: 'POST', headers: { Authorization: H.Authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ read: 1, fromMe: true, mediaUrl: '', body: String(d.texto), quotedMsg: null }) })
+          .then(function (r) { if (!r.ok) return erroDe(r).then(function (m) { throw new Error(m); }); });
+      });
+      return passos;
+    }).then(function () { fim(true); }, function (e) { fim(false, String((e && e.message) || e).slice(0, 200)); });
+  }
+  function estado(src) { try { src.postMessage({ prismePainel: 1, tipo: 'estado', modo: modo, versao: 3 }, '*'); } catch (e) {} }
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || d.prismePainel !== 1) return;
@@ -67,6 +102,7 @@
     else if (d.tipo === 'mover' && modo === 'janela') { G.x += Number(d.dx) || 0; G.y += Number(d.dy) || 0; aplica(f); adia(); }
     else if (d.tipo === 'redimensionar' && modo === 'janela') { G.w += Number(d.dx) || 0; G.h += Number(d.dy) || 0; aplica(f); adia(); }
     else if (d.tipo === 'solta') grava();
+    else if (d.tipo === 'enviar') enviar(f, d, e.source);
   });
   window.addEventListener('resize', function () {
     if (atual && atual.isConnected && modo === 'janela') aplica(atual);
