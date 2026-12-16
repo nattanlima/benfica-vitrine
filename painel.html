@@ -232,7 +232,7 @@ body.janela #canto{display:block}
       <div class="rol" id="pedCorpo"></div>
       <div class="pe">
         <div class="tot"><span>Total</span><span id="pTotal">R$ 0,00</span></div>
-        <button class="bt sec" disabled title="Chega na fase 3">Enviar orçamento ao cliente</button>
+        <button class="bt sec" id="btnOrc" disabled>Enviar orçamento ao cliente</button>
         <button class="bt pri" disabled title="Chega na fase 4">Criar pedido</button>
       </div>
     </section>
@@ -261,7 +261,7 @@ var P = (function () {
 })();
 var CTX = {
   userId: P.userId || '', ticketId: P.ticketId || '', contactNumber: P.contactNumber || '',
-  contactCPFCNPJ: P.contactCPFCNPJ || '', companyId: P.companyId || '', connectionId: P.ticket_connectionId || ''
+  contactCPFCNPJ: P.contactCPFCNPJ || '', companyId: P.companyId || '', connectionId: P.ticket_connectionId || '', ticket_UUID: P.ticket_UUID || ''
 };
 
 /* ---------- utilidades ---------- */
@@ -309,7 +309,7 @@ function msgErro(j) { return ERROS[j.erro] || ('Não deu certo: ' + (j.erro || '
 var S = {
   loja: lojaInicial(), aba: 'produtos', itens: [], termo: '', origem: null, seq: 0,
   filtro: { oferta: false, estoque: false, parado: false, grupos: {}, labs: {} },
-  ctx: null, fotos: {}, cart: [], entrega: 'loja', end: '', taxa: 0, obs: ''
+  ctx: null, fotos: {}, cart: [], entrega: 'loja', end: '', taxa: 0, obs: '', status: 'aberto', pedidoRef: '', salvo: '', hostVer: 0
 };
 function lojaInicial() { var l = Number(lsGet('benfica-loja', 1)); return LOJAS[l] ? l : 1; }
 var CK = 'benfica-carrinho-' + (CTX.ticketId || 'avulso');
@@ -318,8 +318,36 @@ var CK = 'benfica-carrinho-' + (CTX.ticketId || 'avulso');
   for (var i = 0; i < store.length; i++) { var k = store.key(i); if (k && k.indexOf('benfica-carrinho-') === 0) ks.push(k); }
   ks.forEach(function (k) { var v = lsGet(k, null); if (!v || !v.em || v.em < lim) store.removeItem(k); });
 })();
-(function carregaCarrinho() { var v = lsGet(CK, null); if (v && Array.isArray(v.cart)) { S.cart = v.cart; S.entrega = v.entrega || 'loja'; S.end = v.end || ''; S.taxa = Number(v.taxa) || 0; S.obs = v.obs || ''; } })();
-function salvaCarrinho() { lsSet(CK, { em: Date.now(), cart: S.cart, entrega: S.entrega, end: S.end, taxa: S.taxa, obs: S.obs }); }
+var legado = lsGet(CK, null);
+function aplicaCarrinho(c) {
+  S.cart = (c.itens || []).map(function (i) { return { id: i.id, nome: i.nome, preco: Number(i.preco) || 0, de: Number(i.de) || 0, qtd: i.qtd || 1, loja: i.loja || 1, receita: !!i.receita }; });
+  var e = c.entrega || {}; S.entrega = e.tipo === 'delivery' ? 'delivery' : 'loja'; S.end = e.end || ''; S.taxa = Number(e.taxa) || 0; S.obs = c.obs || '';
+  S.status = c.status || 'aberto'; S.pedidoRef = c.pedido_ref || '';
+}
+function legadoCarrinho() { return legado && Array.isArray(legado.cart) && legado.cart.length ? { itens: legado.cart, entrega: { tipo: legado.entrega, end: legado.end, taxa: legado.taxa }, obs: legado.obs } : null; }
+if (!CTX.ticketId && legadoCarrinho()) aplicaCarrinho(legadoCarrinho());
+var tSalva, nSalva = 0;
+function salvaCarrinho() {
+  if (!CTX.ticketId) { lsSet(CK, { em: Date.now(), cart: S.cart, entrega: S.entrega, end: S.end, taxa: S.taxa, obs: S.obs }); return; }
+  S.salvo = 'salvando'; marcaSalvo(); clearTimeout(tSalva);
+  tSalva = setTimeout(function () {
+    var seq = ++nSalva;
+    api('salvar', { carrinho: { cliente_erp: (S.ctx && S.ctx.cliente && S.ctx.cliente.id) || 0, itens: S.cart, entrega: { tipo: S.entrega, end: S.end, taxa: S.taxa }, obs: S.obs } }).then(function (j) {
+      if (seq !== nSalva) return; S.salvo = j.ok ? 'salvo' : 'erro'; marcaSalvo(); if (!j.ok) toast('Não consegui salvar o carrinho. Tente de novo.');
+    });
+  }, 700);
+}
+function marcaSalvo() { var el = $('#salvo'); if (!el) return; el.textContent = { salvando: 'salvando...', salvo: 'salvo', erro: 'não salvou' }[S.salvo] || ''; el.style.color = S.salvo === 'erro' ? 'var(--red)' : 'var(--mut)'; }
+function carregaCarrinho() {
+  if (!CTX.ticketId) return;
+  api('carrinho').then(function (j) {
+    if (!j.ok) { toast('Não consegui ler o carrinho salvo'); return; }
+    if (j.carrinho) { aplicaCarrinho(j.carrinho); S.salvo = 'salvo'; }
+    else if (legadoCarrinho()) { aplicaCarrinho(legadoCarrinho()); salvaCarrinho(); }
+    if (store) store.removeItem(CK);
+    desenhaPedido();
+  });
+}
 
 /* ---------- layout ---------- */
 function layout() {
@@ -432,12 +460,14 @@ function linha(p) {
     '<div class="pr">' + (p.de > p.por ? '<s>' + brl(p.de) + '</s>' : '') + '<b>' + brl(p.por) + '</b>' + (p.custo ? '<small>custo ' + brl(p.custo) + ' · mk ' + num(p.markup, 1) + '%</small>' : '') + '</div>' +
     '<div class="ac"><button class="ib" data-det="' + p.id + '" title="Detalhes, custos e outras lojas">' + SVG.info + '</button>' +
     '<button class="ib add" data-add="' + p.id + '" title="Adicionar ao pedido">' + SVG.cart + '</button>' +
-    '<button class="ib" disabled title="Enviar ao cliente (fase 3)">' + SVG.send + '</button></div></div>';
+    '<button class="ib" data-env="' + p.id + '" title="Enviar ao cliente">' + SVG.send + '</button></div></div>';
 }
 $('#lista').addEventListener('click', function (e) {
   var a = e.target.closest('[data-add]'), d = e.target.closest('[data-det]'), s = e.target.closest('[data-sim]');
   var acha = function (id) { return S.itens.filter(function (p) { return p.id === Number(id); })[0]; };
-  if (a) addCarrinho(acha(a.dataset.add));
+  var en = e.target.closest('[data-env]');
+  if (en) abreEnvioProduto(acha(en.dataset.env));
+  else if (a) addCarrinho(acha(a.dataset.add));
   else if (d) detalhe(Number(d.dataset.det));
   else if (s) { var p = acha(s.dataset.sim); similares(p.id, p.nome); }
 });
@@ -465,11 +495,12 @@ function detalhe(id) {
       g('Custo líquido', brl(p.custo)) + g('Custo de compra', brl(p.custo_compra)) + g('Custo médio', brl(p.custo_medio)) + g('Lucro bruto', p.lucro_bruto == null ? '-' : num(p.lucro_bruto, 1) + '%') + g('Markup', p.markup == null ? '-' : num(p.markup, 1) + '%') +
       (p.atacado > 0 ? g('Atacado', brl(p.atacado) + (p.atacado_min ? ' a partir de ' + num(p.atacado_min) : '')) : '') + '</div>' +
       '<p class="rot" style="margin-top:16px">Giro</p><div class="grade">' + g('Última venda', dt(p.ultima_venda)) + g('Dias sem venda', p.dias_sem_venda == null ? 'sem registro' : num(p.dias_sem_venda)) + g('Última compra', dt(p.ultima_compra)) + '</div>' +
-      (p.substancias && p.substancias.length ? '<div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap"><button class="bt sec" data-simd="1">Ver similares (mesma substância e dose)</button></div>' : '') +
+      '<div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">' + (p.substancias && p.substancias.length ? '<button class="bt sec" data-simd="1">Ver similares (mesma substância e dose)</button>' : '') + '<button class="bt sec" id="detEnv">' + SVG.send + ' Enviar ao cliente</button></div>' +
       (p.descricao ? '<p class="rot" style="margin-top:16px">Descrição</p><div style="color:var(--sub);font-size:13px;white-space:pre-line">' + esc(String(p.descricao).slice(0, 1200)) + '</div>' : '');
     abreModal(h);
     $$('[data-addd]', $('#modal')).forEach(function (b) { b.onclick = function () { addCarrinho(p); fechaModal(); }; });
     $$('[data-simd]', $('#modal')).forEach(function (b) { b.onclick = function () { similares(p.id, p.nome); }; });
+    $('#detEnv').onclick = function () { abreEnvioProduto(p); };
   });
   function g(r, v) { return '<div><small>' + esc(r) + '</small><b>' + v + '</b></div>'; }
 }
@@ -500,12 +531,13 @@ function desenhaPedido() {
       '<label class="lin" style="align-items:center">Taxa de entrega <input class="in" id="taxa" inputmode="decimal" style="width:110px;text-align:right" value="' + num(S.taxa, 2) + '"></label></div>';
   }
   $('#pedCorpo').innerHTML = cli +
-    '<div class="card"><p class="rot">Itens (' + t.n + ')</p>' + its + '</div>' +
+    '<div class="card"><p class="rot">Itens (' + t.n + ')<span id="salvo" style="float:right;text-transform:none;letter-spacing:0;font-weight:700"></span></p>' + its + '</div>' +
     '<div class="card"><p class="rot">Entrega</p>' + ent + '</div>' +
     '<div class="card"><p class="rot">Pagamento</p><div class="aviso">Pix, cartão na entrega e link Cielo entram na fase 4. O pedido só vai para o ERP depois do pagamento conferido.</div></div>' +
     '<div class="card"><p class="rot">Observação</p><textarea class="in" id="obs" maxlength="500" placeholder="Ex.: troco para 50, deixar na portaria">' + esc(S.obs) + '</textarea></div>' +
     '<div class="card"><div class="lin"><span>Subtotal</span><b>' + brl(t.sub) + '</b></div><div class="lin"><span>Entrega</span><b>' + brl(t.tx) + '</b></div></div>';
-  $('#pTotal').textContent = brl(t.tot);
+  $('#pTotal').textContent = brl(t.tot); marcaSalvo();
+  var bo = $('#btnOrc'); bo.disabled = !S.cart.length; bo.title = S.cart.length ? 'Enviar o orçamento ao cliente' : 'Adicione itens ao carrinho';
   var bd = $('#bdgItens'); bd.hidden = !t.n; bd.textContent = t.n;
   $('#vCli').onclick = function () { abre('cliente'); };
   var se = $('#selEnd'); if (se) se.onchange = function () { S.end = this.value; var e = ends.filter(function (x) { return String(x.id) === S.end; })[0]; if (e && e.taxa_bairro != null) S.taxa = Number(e.taxa_bairro) || 0; salvaCarrinho(); desenhaPedido(); };
@@ -575,12 +607,107 @@ function desenhaCompras() {
   $$('[data-dm]').forEach(function (b) { b.onclick = function () { detalhe(Number(b.dataset.dm)); }; });
 }
 
+/* ---------- envio ao cliente (o script do Prisme envia como o atendente logado) ---------- */
+var pend = {}, nPed = 0;
+function enviaHost(m) {
+  return new Promise(function (ok) {
+    var id = ++nPed; pend[id] = ok;
+    manda(Object.assign({ tipo: 'enviar', pedido: id, ticketId: CTX.ticketId }, m));
+    setTimeout(function () { if (pend[id]) { delete pend[id]; ok({ ok: false, erro: 'sem_resposta' }); } }, 30000);
+  });
+}
+function podeEnviar() {
+  if (!document.body.classList.contains('hospedado') || !CTX.ticketId) { toast('Abra o painel pelo ticket do Prisme para enviar'); return false; }
+  if (S.hostVer < 3) { toast('Atualize o script do painel no Prisme (versão 3) para enviar'); return false; }
+  return true;
+}
+function msgEnvio(e) {
+  return { ticket_nao_aberto: 'Aceite o ticket no Prisme antes de enviar', sessao: 'A sessão do Prisme expirou: recarregue a página', ticket: 'Este painel é de outro ticket: abra de novo', sem_resposta: 'O Prisme não respondeu. Confira se o script do painel está atualizado' }[e] || ('Não enviou: ' + e);
+}
+function textoProduto(p) {
+  var l = ['*' + p.nome + '*'], desc = p.de > 0 && p.por < p.de ? (p.de - p.por) / p.de * 100 : 0;
+  l.push(desc >= 3 && desc <= 60 ? 'De ~' + brl(p.de) + '~ por *' + brl(p.por) + '*' : '*' + brl(p.por) + '*');
+  if (p.receita) l.push('Venda com retenção de receita.');
+  return l.join('\n');
+}
+function modalEnvio(tit, sub, texto, extra) {
+  abreModal('<h2 style="margin:0 0 4px;color:var(--tit);font-size:17px">' + esc(tit) + '</h2><div style="color:var(--sub);font-size:13px;margin-bottom:12px">' + esc(sub) + '</div>' +
+    '<textarea class="in" id="envTxt" rows="8" style="font-size:13.5px">' + esc(texto) + '</textarea>' + (extra || '') +
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="bt sec" id="envCancela">Cancelar</button><button class="bt pri" id="envOk">' + SVG.send + ' Enviar ao cliente</button></div>');
+  $('#envCancela').onclick = fechaModal;
+}
+function disparo(montar, evento) {
+  var b = $('#envOk');
+  b.onclick = function () {
+    var txt = $('#envTxt').value.trim(); if (!txt) return toast('Escreva a mensagem');
+    b.disabled = true; b.textContent = 'Enviando...';
+    Promise.resolve(montar(txt)).then(enviaHost).then(function (r) {
+      if (r.ok) { fechaModal(); toast('Enviado ao cliente'); api('evento', evento(true)); }
+      else { toast(msgEnvio(r.erro)); b.disabled = false; b.innerHTML = SVG.send + ' Enviar ao cliente'; api('evento', Object.assign(evento(false), { tipo: 'erro_envio', detalhe: String(r.erro).slice(0, 200) })); }
+    });
+  };
+}
+function abreEnvioProduto(p) {
+  if (!p || !podeEnviar()) return;
+  var foto = null;
+  modalEnvio('Enviar produto ao cliente', 'Confira o texto. Ele sai no WhatsApp como mensagem sua.', textoProduto(p),
+    '<label class="chk" id="envFotoL" hidden style="margin-top:10px"><input type="checkbox" id="envFoto" checked> Enviar com a foto do produto</label><img id="envImg" hidden alt="" style="max-width:140px;border-radius:12px;margin-top:6px;border:1px solid var(--borda)">');
+  api('fotos', { grandes: [p.id] }).then(function (j) {
+    if (j.ok && j.grandes && j.grandes[p.id] && $('#envImg')) { foto = j.grandes[p.id]; $('#envFotoL').hidden = false; $('#envImg').src = 'data:image/jpeg;base64,' + foto; $('#envImg').hidden = false; }
+  });
+  disparo(function (txt) { var com = foto && $('#envFoto').checked; return com ? { legenda: txt, imagem: { b64: foto, nome: 'produto-' + p.id + '.jpg', mime: 'image/jpeg' } } : { texto: txt }; },
+    function (ok) { return { tipo: 'envio_produto', ref: String(p.id), valor: p.por, detalhe: ok ? 'enviado' : '' }; });
+}
+function textoOrcamento() {
+  var t = totais(), l = ['*Orçamento Drogaria Benfica*', ''];
+  S.cart.forEach(function (i) { l.push(i.qtd + 'x ' + i.nome + ': ' + brl(i.preco * i.qtd)); });
+  l.push('', 'Subtotal: ' + brl(t.sub), S.entrega === 'delivery' ? 'Entrega: ' + brl(t.tx) : 'Retirada na loja ' + LOJAS[S.loja], '*Total: ' + brl(t.tot) + '*');
+  return l.join('\n');
+}
+function imagemOrcamento() {
+  var t = totais(), W = 720, LH = 40, n = S.cart.length, H = 180 + n * LH + 150, c = document.createElement('canvas');
+  c.width = W * 2; c.height = H * 2; var g = c.getContext('2d'); g.scale(2, 2);
+  var F = function (w, px) { return w + ' ' + px + 'px Nunito, "Segoe UI", Arial, sans-serif'; };
+  var corta = function (tx, max) { if (g.measureText(tx).width <= max) return tx; while (tx.length > 3 && g.measureText(tx + '...').width > max) tx = tx.slice(0, -1); return tx + '...'; };
+  var caixa = function (x, y, w, h, r, cor) { g.fillStyle = cor; g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); g.fill(); };
+  g.fillStyle = '#fafafa'; g.fillRect(0, 0, W, H); caixa(20, 20, W - 40, H - 40, 18, '#ffffff'); caixa(20, 20, W - 40, 110, 18, '#00ba70'); g.fillStyle = '#00ba70'; g.fillRect(20, 110, W - 40, 20);
+  g.fillStyle = '#ffffff'; g.font = F(800, 26); g.fillText('Drogaria Benfica', 48, 68);
+  g.font = F(600, 16); g.fillText('Orçamento de ' + new Date().toLocaleDateString('pt-BR'), 48, 98);
+  var y = 172; g.textBaseline = 'middle';
+  S.cart.forEach(function (i) {
+    g.fillStyle = '#1e293b'; g.font = F(700, 16); g.fillText(corta(i.qtd + 'x  ' + i.nome, W - 290), 48, y);
+    g.fillStyle = '#64748b'; g.font = F(600, 14); g.textAlign = 'right'; g.fillText(brl(i.preco) + ' un', W - 170, y);
+    g.fillStyle = '#1e293b'; g.font = F(800, 16); g.fillText(brl(i.preco * i.qtd), W - 48, y); g.textAlign = 'left';
+    g.fillStyle = '#eef2f6'; g.fillRect(48, y + LH / 2, W - 96, 1); y += LH;
+  });
+  y += 18;
+  var lin = function (a, b, cor, fonte) { g.fillStyle = cor; g.font = fonte; g.textAlign = 'left'; g.fillText(a, 48, y); g.textAlign = 'right'; g.fillText(b, W - 48, y); g.textAlign = 'left'; y += 32; };
+  lin('Subtotal', brl(t.sub), '#64748b', F(600, 16));
+  lin(S.entrega === 'delivery' ? 'Entrega' : 'Retirada na loja ' + LOJAS[S.loja], brl(t.tx), '#64748b', F(600, 16));
+  y += 6; lin('Total', brl(t.tot), '#00824e', F(800, 24));
+  return c.toDataURL('image/png').split(',')[1];
+}
+function abreOrcamento() {
+  if (!S.cart.length || !podeEnviar()) return;
+  modalEnvio('Enviar orçamento ao cliente', 'Confira o texto. Ele sai no WhatsApp como mensagem sua.', textoOrcamento(),
+    '<label class="chk" style="margin-top:10px"><input type="checkbox" id="envImgOrc" checked> Enviar também como imagem</label>');
+  disparo(function (txt) {
+    if (!$('#envImgOrc').checked) return { texto: txt };
+    return (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
+      var img = { b64: imagemOrcamento(), nome: 'orcamento.png', mime: 'image/png' };
+      return txt.length <= 1000 ? { legenda: txt, imagem: img } : { legenda: 'Orçamento', imagem: img, texto: txt };
+    });
+  }, function () { return { tipo: 'envio_orcamento', ref: String(S.cart.length), valor: totais().tot }; });
+}
+$('#btnOrc').addEventListener('click', abreOrcamento);
+
 /* ---------- janela: lateral, solta e tela cheia (o script do Prisme move o iframe) ---------- */
 var HOST = window.parent !== window ? window.parent : null, modo = 'lateral';
 function manda(m) { if (HOST) try { HOST.postMessage(Object.assign({ prismePainel: 1 }, m), '*'); } catch (e) {} }
 window.addEventListener('message', function (e) {
   if (!HOST || e.source !== HOST) return; var d = e.data; if (!d || d.prismePainel !== 1) return;
-  if (d.tipo === 'estado') { document.body.classList.add('hospedado'); modo = d.modo || 'lateral'; marcaModo(); }
+  if (d.tipo === 'estado') { document.body.classList.add('hospedado'); modo = d.modo || 'lateral'; S.hostVer = Math.max(S.hostVer, Number(d.versao) || 2); marcaModo(); }
+  if (d.tipo === 'enviado' && pend[d.pedido]) { var ok = pend[d.pedido]; delete pend[d.pedido]; ok(d); }
 });
 function marcaModo() { document.body.classList.toggle('janela', modo === 'janela'); $$('.modos .ib').forEach(function (b) { b.classList.toggle('on', b.dataset.modo === modo); }); }
 $('.modos').addEventListener('click', function (e) { var b = e.target.closest('[data-modo]'); if (b) manda({ tipo: 'modo', modo: b.dataset.modo }); });
@@ -602,7 +729,7 @@ arrasto($('#arrasta'), 'mover'); arrasto($('#canto'), 'redimensionar');
 /* ---------- início ---------- */
 marcaLoja(); layout(); titulo(); desenhaPedido(); manda({ tipo: 'ola' });
 if (!P.k) { $('#lista').innerHTML = '<div class="vaz">' + ERROS.chave + '. Confira a URL configurada na conexão.</div>'; $('#cliCorpo').innerHTML = '<div class="vaz">' + ERROS.chave + '.</div>'; return; }
-contexto();
+contexto(); carregaCarrinho();
 })();
 </script>
 </body>
