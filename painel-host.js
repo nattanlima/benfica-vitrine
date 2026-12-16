@@ -67,7 +67,18 @@
     var tid = daUrl(f, 'ticketId'), api = daUrl(f, 'backendURL'), tk = token();
     if (!tid || String(d.ticketId) !== tid) return fim(false, 'ticket');
     if (!/^https:\/\/api\d*\.prismeapp\.com\.br$/.test(api) || !tk) return fim(false, 'sessao');
-    var H = { Authorization: 'Bearer ' + tk };
+    var H = { Authorization: 'Bearer ' + tk }, rota = '/messages/';
+    /* Conexões da API oficial pelo hub usam /hub-message/: tenta a rota comum e, se o Prisme responder
+       ERR_CANAL_USA_HUB_MESSAGE (nada foi enviado), repete pela rota do hub. */
+    var posta = function (init) {
+      return fetch(api + rota + tid, init()).then(function (r) {
+        if (r.ok) return;
+        return erroDe(r).then(function (m) {
+          if (rota === '/messages/' && /USA_HUB_MESSAGE/.test(m)) { rota = '/hub-message/'; return posta(init); }
+          throw new Error(m);
+        });
+      });
+    };
     fetch(api + '/tickets/' + tid, { headers: H }).then(function (r) {
       if (!r.ok) throw new Error(r.status === 401 || r.status === 403 ? 'sessao' : 'ticket');
       return r.json();
@@ -81,16 +92,16 @@
         fd.append('fromMe', 'true');
         fd.append('body', String(d.legenda || ''));
         fd.append('medias', new File([arr], String(d.imagem.nome || 'imagem.jpg'), { type: String(d.imagem.mime || 'image/jpeg') }));
-        return fetch(api + '/messages/' + tid, { method: 'POST', headers: H, body: fd }).then(function (r) { if (!r.ok) return erroDe(r).then(function (m) { throw new Error(m); }); });
+        fd.append('caption', String(d.legenda || ''));
+        return posta(function () { return { method: 'POST', headers: H, body: fd }; });
       });
       if (d.texto) passos = passos.then(function () {
-        return fetch(api + '/messages/' + tid, { method: 'POST', headers: { Authorization: H.Authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ read: 1, fromMe: true, mediaUrl: '', body: String(d.texto), quotedMsg: null }) })
-          .then(function (r) { if (!r.ok) return erroDe(r).then(function (m) { throw new Error(m); }); });
+        return posta(function () { return { method: 'POST', headers: { Authorization: H.Authorization, 'Content-Type': 'application/json' }, body: JSON.stringify({ read: 1, fromMe: true, mediaUrl: '', body: String(d.texto), quotedMsg: null }) }; });
       });
       return passos;
     }).then(function () { fim(true); }, function (e) { fim(false, String((e && e.message) || e).slice(0, 200)); });
   }
-  function estado(src) { try { src.postMessage({ prismePainel: 1, tipo: 'estado', modo: modo, versao: 3 }, '*'); } catch (e) {} }
+  function estado(src) { try { src.postMessage({ prismePainel: 1, tipo: 'estado', modo: modo, versao: 3, revisao: 2 }, '*'); } catch (e) {} }
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || d.prismePainel !== 1) return;
