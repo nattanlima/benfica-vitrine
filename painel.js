@@ -546,7 +546,7 @@ function abrePedido() {
       bS.disabled = bR.disabled = false;
       if (!j.ok) { $('#pedRes').innerHTML = '<div class="aviso" style="border-color:var(--red);color:var(--red)">' + esc(ERROS_PED[j.erro] || ('Não deu certo: ' + j.erro)) + '</div>'; return; }
       var cf = j.conferencia || {};
-      var det = 'Ref ' + esc(j.ref) + ' · total ' + brl(Number(cf.conf_total || j.total)) + ' · ' + (cf.conf_itens || 0) + ' itens · vendedor ' + esc(cf.conf_vendedor) + ' · ' + esc(cf.conf_transporte || '') + ' · ' + esc(cf.conf_pag || '');
+      var det = 'Ref ' + esc(j.ref) + ' · total ' + brl(Number(cf.conf_total || j.total)) + ' · ' + (cf.conf_itens || 0) + ((cf.conf_itens || 0) === 1 ? ' item' : ' itens') + ' · vendedor ' + esc(cf.conf_vendedor) + ' · ' + esc(cf.conf_transporte || '') + ' · ' + esc(cf.conf_pag || '');
       if (j.modo === 'real') { S.status = 'pedido'; S.pedidoRef = j.ref; fechaModal(); toast('Pedido ' + j.ref + ' criado no ERP'); desenhaPedido(); }
       else $('#pedRes').innerHTML = '<div class="aviso" style="border-color:var(--pri);color:var(--pri-h)">Simulação ok: o ERP aceitou e nada foi gravado.<br>' + det + '</div>';
     });
