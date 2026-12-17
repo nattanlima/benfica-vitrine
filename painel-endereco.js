@@ -1,4 +1,4 @@
-/* Painel de pedidos Benfica: endereço digitado no carrinho (v14, 17/12/2026).
+/* Painel de pedidos Benfica: endereço digitado no carrinho (v15, 17/12/2026; rua com número junto acha a faixa do CEP).
    Busca por CEP ou nome da rua no ViaCEP (Juiz de Fora) e Enter passa para o próximo campo vazio.
    Fica fora do painel.js para o arquivo principal caber no limite de envio ao GitHub.
    O painel.js chama window.PainelEndereco(dep) e usa .html() e .liga(). */
@@ -17,16 +17,46 @@ function viaRua(q) {
   return comPrazo('https://viacep.com.br/ws/MG/Juiz%20de%20Fora/' + encodeURIComponent(t) + '/json/').then(function (j) { return Array.isArray(j) ? j : (j ? [] : null); });
 }
 function semAcento(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+/* "rio branco 2200" vira { rua: 'rio branco', num: 2200 } */
+function separaNum(v) {
+  v = String(v || '').trim();
+  var m = v.match(/^(.*?)[\s,]+(?:n[º°.o]?|numero|número)?\s*(\d{1,5})$/i);
+  if (!m || semAcento(m[1]).replace(/^(rua|r\.|avenida|av\.?|travessa|tv\.?|praca|pca\.?|alameda|estrada)(\s+|$)/i, '').replace(/[^a-z]/gi, '').length < 3) return { rua: v, num: 0 };
+  return { rua: m[1].trim(), num: Number(m[2]) };
+}
+/* Faixa do CEP no complemento do ViaCEP ("de 2105 a 2325 - lado ímpar", "até 399/400", "de 651/652 ao fim").
+   Devolve 2 se o número cabe na faixa, 1 se a rua inteira ou faixa desconhecida, 0 se o número está fora. */
+function cabe(comp, num) {
+  var c = semAcento(comp).toLowerCase().trim(), m, ok = null;
+  if (!c) return 1;
+  if (/^\d+$/.test(c)) return Number(c) === num ? 2 : 0;
+  if (/lado par/.test(c) && num % 2) return 0;
+  if (/lado impar/.test(c) && !(num % 2)) return 0;
+  if ((m = c.match(/^ate (\d+)(?:\/(\d+))?/))) ok = num <= Math.max(+m[1], +(m[2] || 0));
+  else if ((m = c.match(/^de (\d+)(?:\/(\d+))? a (\d+)(?:\/(\d+))?/))) ok = num >= +m[1] && num <= Math.max(+m[3], +(m[4] || 0));
+  else if ((m = c.match(/^de (\d+)(?:\/(\d+))? ao fim/))) ok = num >= +m[1];
+  return ok === null ? 1 : (ok ? 2 : 0);
+}
+function ordena(arr, num) {
+  var g = arr.map(function (x, i) {
+    var p = num ? cabe(x.complemento, num) : (/^\d+$/.test(String(x.complemento || '').trim()) ? 0 : 1);
+    return { x: x, p: p, i: i };
+  });
+  if (num && g.some(function (o) { return o.p > 0; })) g = g.filter(function (o) { return o.p > 0; });
+  var r = g.sort(function (a, b) { return b.p - a.p || a.i - b.i; }).map(function (o) { return o.x; });
+  r.exatos = num ? g.filter(function (o) { return o.p === 2; }).length : 0;
+  return r;
+}
 function html() {
   var m = S.endManual || {};
   var c = function (k, ph, ex) { return '<input class="in f-' + k + '" data-em="' + k + '" placeholder="' + ph + '" aria-label="' + ph + '" value="' + esc(m[k] || '') + '"' + (ex || '') + ' enterkeyhint="next">'; };
   return '<div class="endm"><label class="campo bEnd"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="busEnd" placeholder="Buscar por CEP ou nome da rua" autocomplete="off" enterkeyhint="search"></label>' +
-    '<div class="sug" id="sugEnd" hidden></div><small class="mEnd" id="msgEnd">Digite o CEP ou o nome da rua e escolha. Enter passa para o próximo campo.</small>' +
+    '<small class="mEnd" id="msgEnd">Digite o CEP ou o nome da rua (pode pôr o número junto). Enter passa para o próximo campo.</small><div class="sug" id="sugEnd" hidden></div>' +
     '<div class="g2">' + c('rua', 'Rua') + c('numero', 'Número') + c('comp', 'Complemento') + c('bairro', 'Bairro') + c('cep', 'CEP', ' inputmode="numeric" maxlength="9"') + c('ref', 'Ponto de referência') + '</div></div>';
 }
 function liga() {
   var bx = $('#busEnd'); if (!bx) return;
-  var sug = $('#sugEnd'), msg = $('#msgEnd'), lista = [], sel = -1, tmr, seq = 0, tSalva2;
+  var sug = $('#sugEnd'), msg = $('#msgEnd'), lista = [], sel = -1, tmr, seq = 0, tSalva2, numBusca = 0;
   var guarda = function (k, v) { S.endManual = S.endManual || {}; S.endManual[k] = String(v || '').trim(); clearTimeout(tSalva2); tSalva2 = setTimeout(salvaCarrinho, 400); };
   var poe = function (k, v) { var el = $('[data-em="' + k + '"]'); if (el) el.value = v || ''; guarda(k, v); };
   var foca = function (k) { var el = k === 'taxa' ? $('#taxa') : $('[data-em="' + k + '"]'); if (el) { el.focus(); if (el.select) el.select(); } };
@@ -38,10 +68,11 @@ function liga() {
   };
   var aplica = function (x) {
     poe('rua', x.logradouro); poe('bairro', x.bairro); poe('cep', fmtCep(x.cep));
-    lista = []; sel = -1; desenha(); bx.value = '';
+    var veioNum = numBusca && !/^\d{8}$/.test(bx.value.replace(/\D/g, '')); if (veioNum) poe('numero', String(numBusca));
+    lista = []; sel = -1; desenha(); bx.value = ''; numBusca = 0;
     var fora = !/juiz de fora/i.test(semAcento(x.localidade || ''));
     aviso(fora ? 'Atenção: este CEP é de ' + (x.localidade || '?') + '/' + (x.uf || '') + ', fora de Juiz de Fora.' : (x.complemento ? 'Faixa deste CEP: ' + x.complemento + '. Confira o número.' : 'Endereço preenchido. Confira o número.'), fora ? 'erro' : 'ok');
-    foca('numero');
+    foca(veioNum ? 'comp' : 'numero');
   };
   var busca = function (v) {
     var n = ++seq, d = v.replace(/\D/g, ''), soNum = !/[a-z]/i.test(semAcento(v));
@@ -50,13 +81,19 @@ function liga() {
       viaCep(d).then(function (r) { if (n !== seq) return; if (!r) return aviso('Não consegui consultar o CEP agora. Preencha os campos abaixo.', 'erro'); if (r.erro) return aviso('CEP não encontrado. Confira os números ou busque pelo nome da rua.', 'erro'); aplica(r); });
       return;
     }
-    if (soNum || v.trim().length < 3) { lista = []; desenha(); aviso(soNum && d.length ? 'O CEP tem 8 números.' : 'Digite o CEP ou o nome da rua e escolha. Enter passa para o próximo campo.'); return; }
+    if (soNum || v.trim().length < 3) { lista = []; desenha(); aviso(soNum && d.length ? 'O CEP tem 8 números.' : 'Digite o CEP ou o nome da rua (pode pôr o número junto). Enter passa para o próximo campo.'); return; }
+    var sp = separaNum(v);
     aviso('Buscando ruas em Juiz de Fora...');
-    viaRua(v).then(function (arr) {
+    viaRua(sp.rua).then(function (arr) {
       if (n !== seq) return;
       if (arr === null) { lista = []; desenha(); return aviso('Não consegui consultar agora. Preencha os campos abaixo.', 'erro'); }
-      lista = arr.slice(0, 8); sel = lista.length ? 0 : -1; desenha();
-      aviso(lista.length ? (arr.length > 8 ? 'Mostrando 8 de ' + arr.length + '. Digite mais do nome para filtrar.' : 'Use as setas e Enter, ou clique.') : 'Nenhuma rua com esse nome em Juiz de Fora. Preencha os campos abaixo.', lista.length ? '' : 'erro');
+      var ord = ordena(arr, sp.num), ex = ord.exatos;
+      numBusca = sp.num; lista = ord.slice(0, 10); sel = lista.length ? 0 : -1; desenha();
+      aviso(!lista.length ? 'Nenhuma rua com esse nome em Juiz de Fora. Preencha os campos abaixo.'
+        : ex ? (ex === 1 ? (ord.length === 1 ? 'Achei a faixa de CEP do nº ' + sp.num + '. Enter para usar.' : 'A faixa de CEP do nº ' + sp.num + ' está em primeiro. Enter para usar.') : ex + ' faixas de CEP têm o nº ' + sp.num + ' (ruas diferentes). Use as setas e Enter.')
+        : sp.num ? 'Nenhuma faixa de CEP com o nº ' + sp.num + '. Escolha a rua e confira o número.'
+        : ord.length > 10 ? 'Mostrando 10 de ' + ord.length + '. Ponha o número junto (ex.: ' + sp.rua.split(' ').slice(-2).join(' ') + ' 250) para achar a faixa certa.'
+        : 'Use as setas e Enter, ou clique.', lista.length ? '' : 'erro');
     });
   };
   bx.addEventListener('input', function () { clearTimeout(tmr); var v = bx.value; tmr = setTimeout(function () { busca(v); }, 350); });
