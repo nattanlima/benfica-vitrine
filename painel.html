@@ -204,6 +204,24 @@ body.janela #canto{display:block}
 .chips{padding:6px 8px 0}
 .cab{padding:8px 8px 0}
 }
+/* coluna lateral: só o carrinho; busca, cliente e compras abrem a tela grande */
+.lanca{display:none;padding:12px;flex:none;background:var(--card);border-bottom:1px solid var(--borda)}
+body.lat #toast{bottom:150px}
+body.lat #abas{display:none}
+body.lat #corpo>.pn{display:none}
+body.lat #corpo>#pedido{display:flex}
+body.lat .lanca{display:block}
+.lnc{width:100%;display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border:1px solid #e2e8f0;border-radius:var(--rb);background:#fff;color:var(--mut);font-size:13.5px;text-align:left;cursor:text;transition:border-color .15s,box-shadow .15s}
+.lnc span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lnc .ab{width:14px;height:14px;color:var(--mut)}
+.lnc:hover,.lnc:focus-visible{border-color:var(--pri);box-shadow:0 0 0 3px rgba(0,186,112,.15);outline:0}
+.lnc:hover .ab{color:var(--pri-h)}
+.lnc2{display:flex;gap:6px;margin-top:8px}
+.lnc2 button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:32px;border-radius:var(--rb);background:#f1f5f9;color:var(--tit);font-weight:700;font-size:12.5px;transition:background .15s}
+.lnc2 button:hover{background:var(--pri-s);color:var(--pri-h)}
+.lnc2 svg{width:14px;height:14px}
+#raiz.entra #corpo{animation:fade .22s ease-out}
+@media (prefers-reduced-motion:reduce){#raiz.entra #corpo{animation:none}}
 /* modal estreito (coluna lateral) */
 @media (max-width:480px){.tb td,.tb th{padding:7px 5px}.tb.tv .lj,.tb.tp .es{display:none}.tb.tv .estreito,.tb.tp .estreito{display:block}.tb .bt .txt{display:none}.mh .tg.lv{white-space:normal;max-width:100%}#modal{padding:14px 10px}.tb .bt.pq{padding:6px 8px}.mh{gap:10px}.mh img{width:56px;height:56px}.mh h2{font-size:15px}#modal .bt{white-space:normal;text-align:left;height:auto;min-height:34px}}
 </style>
@@ -246,6 +264,10 @@ body.janela #canto{display:block}
     <section class="pn" id="cliente"><div class="rol" id="cliCorpo"></div></section>
     <section class="pn" id="compras"><div class="rol" id="comCorpo"></div></section>
     <section class="pn" id="pedido">
+      <div class="lanca" id="lanca">
+        <button type="button" class="lnc" data-vai="produtos" title="Abre a tela de busca"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Buscar produto, substância ou código</span><svg class="ab" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg></button>
+        <div class="lnc2"><button type="button" data-vai="cliente"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Cliente</button><button type="button" data-vai="compras"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></svg>Compras</button></div>
+      </div>
       <div class="rol" id="pedCorpo"></div>
       <div class="pe">
         <div class="tot"><span>Total</span><span id="pTotal">R$ 0,00</span></div>
@@ -258,6 +280,6 @@ body.janela #canto{display:block}
 <div id="fundo"><div id="modal"></div></div>
 <div id="toast"></div>
 <div id="canto" title="Arraste para redimensionar"></div>
-<script src="painel.js?v=12"></script>
+<script src="painel.js?v=13"></script>
 </body>
 </html>
