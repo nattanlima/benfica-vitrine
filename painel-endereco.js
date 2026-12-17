@@ -1,0 +1,90 @@
+/* Painel de pedidos Benfica: endereço digitado no carrinho (v14, 17/12/2026).
+   Busca por CEP ou nome da rua no ViaCEP (Juiz de Fora) e Enter passa para o próximo campo vazio.
+   Fica fora do painel.js para o arquivo principal caber no limite de envio ao GitHub.
+   O painel.js chama window.PainelEndereco(dep) e usa .html() e .liga(). */
+(function () {
+'use strict';
+window.PainelEndereco = function (dep) {
+var $ = dep.$, $$ = dep.$$, S = dep.S, esc = dep.esc, salvaCarrinho = dep.salva;
+/* ---------- endereço digitado: busca por CEP ou rua (ViaCEP, Juiz de Fora) e Enter para o próximo campo ---------- */
+var ORDEM_END = ['rua', 'numero', 'comp', 'bairro', 'cep', 'ref'];
+function fmtCep(c) { var d = String(c || '').replace(/\D/g, ''); return d.length === 8 ? d.slice(0, 5) + '-' + d.slice(5) : String(c || ''); }
+function comPrazo(url) { var ctl = new AbortController(); var to = setTimeout(function () { ctl.abort(); }, 5000); return fetch(url, { signal: ctl.signal }).then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (j) { clearTimeout(to); return j; }); }
+function viaCep(d) { return comPrazo('https://viacep.com.br/ws/' + d + '/json/'); }
+function viaRua(q) {
+  var t = semAcento(q).replace(/^(rua|r\.|avenida|av\.?|travessa|tv\.?|praca|pca\.?|alameda|estrada)\s+/i, '').trim();
+  if (t.length < 3) return Promise.resolve([]);
+  return comPrazo('https://viacep.com.br/ws/MG/Juiz%20de%20Fora/' + encodeURIComponent(t) + '/json/').then(function (j) { return Array.isArray(j) ? j : (j ? [] : null); });
+}
+function semAcento(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+function html() {
+  var m = S.endManual || {};
+  var c = function (k, ph, ex) { return '<input class="in f-' + k + '" data-em="' + k + '" placeholder="' + ph + '" aria-label="' + ph + '" value="' + esc(m[k] || '') + '"' + (ex || '') + ' enterkeyhint="next">'; };
+  return '<div class="endm"><label class="campo bEnd"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="busEnd" placeholder="Buscar por CEP ou nome da rua" autocomplete="off" enterkeyhint="search"></label>' +
+    '<div class="sug" id="sugEnd" hidden></div><small class="mEnd" id="msgEnd">Digite o CEP ou o nome da rua e escolha. Enter passa para o próximo campo.</small>' +
+    '<div class="g2">' + c('rua', 'Rua') + c('numero', 'Número') + c('comp', 'Complemento') + c('bairro', 'Bairro') + c('cep', 'CEP', ' inputmode="numeric" maxlength="9"') + c('ref', 'Ponto de referência') + '</div></div>';
+}
+function liga() {
+  var bx = $('#busEnd'); if (!bx) return;
+  var sug = $('#sugEnd'), msg = $('#msgEnd'), lista = [], sel = -1, tmr, seq = 0, tSalva2;
+  var guarda = function (k, v) { S.endManual = S.endManual || {}; S.endManual[k] = String(v || '').trim(); clearTimeout(tSalva2); tSalva2 = setTimeout(salvaCarrinho, 400); };
+  var poe = function (k, v) { var el = $('[data-em="' + k + '"]'); if (el) el.value = v || ''; guarda(k, v); };
+  var foca = function (k) { var el = k === 'taxa' ? $('#taxa') : $('[data-em="' + k + '"]'); if (el) { el.focus(); if (el.select) el.select(); } };
+  var aviso = function (t, cls) { msg.textContent = t; msg.className = 'mEnd' + (cls ? ' ' + cls : ''); };
+  var desenha = function () {
+    sug.hidden = !lista.length;
+    if (lista.length) requestAnimationFrame(function () { var on = sug.querySelector('.on') || sug; if (sug.scrollIntoView) { sug.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } if (on !== sug && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' }); });
+    sug.innerHTML = lista.map(function (x, i) { return '<button type="button" data-i="' + i + '"' + (i === sel ? ' class="on"' : '') + '><b>' + esc(x.logradouro || 'CEP geral da cidade') + '</b><span>' + esc([x.bairro, fmtCep(x.cep), x.complemento].filter(Boolean).join(' · ')) + '</span></button>'; }).join('');
+  };
+  var aplica = function (x) {
+    poe('rua', x.logradouro); poe('bairro', x.bairro); poe('cep', fmtCep(x.cep));
+    lista = []; sel = -1; desenha(); bx.value = '';
+    var fora = !/juiz de fora/i.test(semAcento(x.localidade || ''));
+    aviso(fora ? 'Atenção: este CEP é de ' + (x.localidade || '?') + '/' + (x.uf || '') + ', fora de Juiz de Fora.' : (x.complemento ? 'Faixa deste CEP: ' + x.complemento + '. Confira o número.' : 'Endereço preenchido. Confira o número.'), fora ? 'erro' : 'ok');
+    foca('numero');
+  };
+  var busca = function (v) {
+    var n = ++seq, d = v.replace(/\D/g, ''), soNum = !/[a-z]/i.test(semAcento(v));
+    if (soNum && d.length === 8) {
+      aviso('Buscando o CEP...');
+      viaCep(d).then(function (r) { if (n !== seq) return; if (!r) return aviso('Não consegui consultar o CEP agora. Preencha os campos abaixo.', 'erro'); if (r.erro) return aviso('CEP não encontrado. Confira os números ou busque pelo nome da rua.', 'erro'); aplica(r); });
+      return;
+    }
+    if (soNum || v.trim().length < 3) { lista = []; desenha(); aviso(soNum && d.length ? 'O CEP tem 8 números.' : 'Digite o CEP ou o nome da rua e escolha. Enter passa para o próximo campo.'); return; }
+    aviso('Buscando ruas em Juiz de Fora...');
+    viaRua(v).then(function (arr) {
+      if (n !== seq) return;
+      if (arr === null) { lista = []; desenha(); return aviso('Não consegui consultar agora. Preencha os campos abaixo.', 'erro'); }
+      lista = arr.slice(0, 8); sel = lista.length ? 0 : -1; desenha();
+      aviso(lista.length ? (arr.length > 8 ? 'Mostrando 8 de ' + arr.length + '. Digite mais do nome para filtrar.' : 'Use as setas e Enter, ou clique.') : 'Nenhuma rua com esse nome em Juiz de Fora. Preencha os campos abaixo.', lista.length ? '' : 'erro');
+    });
+  };
+  bx.addEventListener('input', function () { clearTimeout(tmr); var v = bx.value; tmr = setTimeout(function () { busca(v); }, 350); });
+  bx.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown' && lista.length) { e.preventDefault(); sel = (sel + 1) % lista.length; desenha(); }
+    else if (e.key === 'ArrowUp' && lista.length) { e.preventDefault(); sel = (sel - 1 + lista.length) % lista.length; desenha(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (lista.length && sel >= 0) aplica(lista[sel]); else if (bx.value.trim()) { clearTimeout(tmr); busca(bx.value); } else foca('rua'); }
+    else if (e.key === 'Escape' && lista.length) { e.stopPropagation(); lista = []; desenha(); }
+  });
+  sug.addEventListener('mousedown', function (e) { var b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); aplica(lista[Number(b.dataset.i)]); } });
+  $$('[data-em]').forEach(function (el) {
+    el.addEventListener('input', function () { guarda(el.dataset.em, el.value); });
+    el.addEventListener('change', function () {
+      if (el.dataset.em !== 'cep') return;
+      var d = el.value.replace(/\D/g, ''); if (d.length !== 8) return; el.value = fmtCep(d); guarda('cep', el.value);
+      var rua = $('[data-em="rua"]'); if (rua && rua.value.trim()) return;
+      viaCep(d).then(function (r) { if (r && !r.erro) { if (!rua.value.trim()) poe('rua', r.logradouro); var b = $('[data-em="bairro"]'); if (b && !b.value.trim()) poe('bairro', r.bairro); aviso('Rua e bairro preenchidos pelo CEP.', 'ok'); } });
+    });
+    el.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return; e.preventDefault();
+      var i = ORDEM_END.indexOf(el.dataset.em), prox = null;
+      for (var j = i + 1; j < ORDEM_END.length; j++) { var c = $('[data-em="' + ORDEM_END[j] + '"]'); if (c && !c.value.trim()) { prox = ORDEM_END[j]; break; } }
+      foca(prox || 'taxa');
+    });
+  });
+  var tx = $('#taxa'); if (tx) tx.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tx.blur(); } });
+  if (S.focoBusca) { S.focoBusca = false; setTimeout(function () { bx.focus({ preventScroll: true }); bx.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 30); }
+}
+return { html: html, liga: liga, fmtCep: fmtCep };
+};
+})();
