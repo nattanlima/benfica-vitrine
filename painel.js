@@ -259,14 +259,14 @@ function detalhe(id) {
     if (!j.ok) { abreModal('<div class="vaz">' + esc(msgErro(j)) + '</div>'); return; }
     var p = j.produto; S.ult = p; pedeFotos([p.id]);
     var lojas = (p.lojas || []).map(function (l) {
-      return '<tr><td>' + esc(LOJAS[l.loja] || l.loja) + (l.loja === S.loja ? ' <span class="tg ok">consultando</span>' : '') + '</td><td>' + num(l.estoque) + ' un</td><td>' + (l.de > l.por ? '<s style="color:#94a3b8">' + brl(l.de) + '</s> ' : '') + '<b>' + brl(l.por) + '</b></td><td style="text-align:right">' + (l.loja === S.loja ? '<button class="bt pri pq" data-addd="1" title="Adicionar ao pedido">' + SVG.cart + '<span class="txt"> Adicionar</span></button>' : '') + '</td></tr>';
+      return '<tr><td>' + esc(LOJAS[l.loja] || l.loja) + (l.loja === S.loja ? ' <span class="tg ok">consultando</span>' : '') + '<small class="vsub estreito">' + num(l.estoque) + ' un</small></td><td class="es">' + num(l.estoque) + ' un</td><td>' + (l.de > l.por ? '<s style="color:#94a3b8">' + brl(l.de) + '</s> ' : '') + '<b>' + brl(l.por) + '</b></td><td style="text-align:right">' + (l.loja === S.loja ? '<button class="bt pri pq" data-addd="1" title="Adicionar ao pedido">' + SVG.cart + '<span class="txt"> Adicionar</span></button>' : '') + '</td></tr>';
     }).join('');
     var subs = (p.substancias || []).map(function (s) { return '<span class="tg sb" data-simd="1">' + esc(s) + '</span>'; }).join('');
     var h = '<div class="mh"><img data-id="' + p.id + '" src="' + img(p.id) + '" alt=""><div><h2>' + esc(p.nome) + '</h2><div class="tags">' +
       (p.lab ? '<span class="tg lab">' + esc(p.lab) + '</span>' : '') + (p.grupo ? '<span class="tg">' + esc(cap(p.grupo)) + (p.subgrupo ? ' · ' + esc(cap(p.subgrupo)) : '') + '</span>' : '') +
       (p.generico ? '<span class="tg">Genérico</span>' : '') + (p.receita ? '<span class="tg rec">Retém receita</span>' : '') + (p.controlado ? '<span class="tg rec">Controlado</span>' : '') + (p.antibiotico ? '<span class="tg rec">Antibiótico</span>' : '') + (p.parado ? '<span class="tg par">Parado</span>' : '') + (p.estoque > 0 && p.validade ? tagValidade(p.validade_dias, p.validade) : '') +
       '</div><div class="tags">' + subs + '<span class="tg lv">Cód ' + p.id + (p.ean ? ' · EAN ' + esc(p.ean) : '') + '</span></div></div></div>' +
-      '<p class="rot" style="margin-top:16px">Preço e estoque por loja</p><table class="tb"><tr><th>Loja</th><th>Estoque</th><th>Preço</th><th></th></tr>' + lojas + '</table>' +
+      '<p class="rot" style="margin-top:16px">Preço e estoque por loja</p><table class="tb tp"><tr><th>Loja</th><th class="es">Estoque</th><th>Preço</th><th></th></tr>' + lojas + '</table>' +
       htmlValidade(p) +
       '<p class="rot" style="margin-top:16px">Custos e margem (loja ' + LOJAS[S.loja] + ')</p><div class="grade">' +
       g('Custo líquido', brl(p.custo)) + g('Custo de compra', brl(p.custo_compra)) + g('Custo médio', brl(p.custo_medio)) + g('Lucro bruto', p.lucro_bruto == null ? '-' : num(p.lucro_bruto, 1) + '%') + g('Markup', p.markup == null ? '-' : num(p.markup, 1) + '%') +
