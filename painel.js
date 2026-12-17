@@ -92,7 +92,7 @@ var CK = 'benfica-carrinho-' + (CTX.ticketId || 'avulso');
 var legado = lsGet(CK, null);
 function aplicaCarrinho(c) {
   S.cart = (c.itens || []).map(function (i) { return { id: i.id, nome: i.nome, preco: Number(i.preco) || 0, de: Number(i.de) || 0, qtd: i.qtd || 1, loja: i.loja || 1, receita: !!i.receita }; });
-  var e = c.entrega || {}; S.entrega = e.tipo === 'delivery' ? 'delivery' : 'loja'; S.end = e.end || ''; S.taxa = Number(e.taxa) || 0; S.taxaEd = !!e.editada; if (S.entrega === 'delivery' && !S.taxaEd && !S.taxa) S.taxa = TAXA_FLOW; S.obs = c.obs || '';
+  var e = c.entrega || {}; S.entrega = e.tipo === 'delivery' ? 'delivery' : 'loja'; S.end = e.end || ''; S.taxa = Number(e.taxa) || 0; S.taxaEd = !!e.editada; if (e.manual && typeof e.manual === 'object') S.endManual = e.manual; if (S.entrega === 'delivery' && !S.taxaEd && !S.taxa) S.taxa = TAXA_FLOW; S.obs = c.obs || '';
   S.status = c.status || 'aberto'; S.pedidoRef = c.pedido_ref || '';
   if (c.pagamento && S.pag.id !== String(c.pagamento)) S.pag = { id: String(c.pagamento), troco: '', conferido: false };
 }
@@ -106,7 +106,7 @@ function salvaCarrinho() {
 }
 function enviaCarrinho(keep) {
     tSalva = null; var seq = ++nSalva;
-    api('salvar', { __keep: keep, carrinho: { cliente_erp: (S.ctx && S.ctx.cliente && S.ctx.cliente.id) || 0, itens: S.cart, entrega: { tipo: S.entrega, end: S.end, taxa: S.taxa, editada: S.taxaEd }, obs: S.obs, pagamento: S.pag.id } }).then(function (j) {
+    api('salvar', { __keep: keep, carrinho: { cliente_erp: (S.ctx && S.ctx.cliente && S.ctx.cliente.id) || 0, itens: S.cart, entrega: { tipo: S.entrega, end: S.end, taxa: S.taxa, editada: S.taxaEd, manual: S.end === 'manual' ? (S.endManual || null) : null }, obs: S.obs, pagamento: S.pag.id } }).then(function (j) {
       if (seq !== nSalva) return; S.salvo = j.ok ? 'salvo' : 'erro'; marcaSalvo(); if (!j.ok) toast('Não consegui salvar o carrinho. Tente de novo.');
     });
 }
@@ -327,7 +327,7 @@ function desenhaPedido() {
   if (S.entrega === 'delivery') {
     ent += '<div style="margin-top:10px;display:grid;gap:8px"><select class="sl" id="selEnd"><option value="">' + (ends.length ? 'Escolha o endereço de entrega' : 'Cliente sem endereço salvo no ERP') + '</option>' +
       ends.map(function (e) { var v = String(e.id); return '<option value="' + v + '"' + (S.end === v ? ' selected' : '') + '>' + esc(cap([e.rua, e.numero].filter(Boolean).join(', ')) + (e.bairro ? ' · ' + cap(e.bairro) : '')) + '</option>'; }).join('') + '<option value="manual"' + (S.end === 'manual' ? ' selected' : '') + '>Digitar outro endereço</option></select>' +
-      (S.end === 'manual' ? '<div style="display:grid;grid-template-columns:1fr 90px;gap:6px">' + ['rua:Rua', 'numero:Número', 'bairro:Bairro', 'cep:CEP', 'comp:Complemento', 'ref:Referência'].map(function (f) { var k = f.split(':'); return '<input class="in" data-em="' + k[0] + '" placeholder="' + k[1] + '" value="' + esc((S.endManual || {})[k[0]] || '') + '">'; }).join('') + '</div>' : '') +
+      (S.end === 'manual' ? END.html() : '') +
       '<label class="lin" style="align-items:center"><span>Taxa de entrega<small style="display:block;color:#94a3b8;font-weight:500">padrão ' + brl(TAXA_FLOW) + ', pode editar</small></span><input class="in" id="taxa" inputmode="decimal" style="width:110px;text-align:right" value="' + num(S.taxa, 2) + '"></label></div>';
   }
   $('#pedCorpo').innerHTML = cli +
@@ -340,8 +340,8 @@ function desenhaPedido() {
   var bo = $('#btnOrc'); bo.disabled = !S.cart.length; bo.title = S.cart.length ? 'Enviar o orçamento ao cliente' : 'Adicione itens ao carrinho';
   var bd = $('#bdgItens'); bd.hidden = !t.n; bd.textContent = t.n;
   $('#vCli').onclick = function () { abre('cliente'); };
-  var se = $('#selEnd'); if (se) se.onchange = function () { S.end = this.value; var e = ends.filter(function (x) { return String(x.id) === S.end; })[0]; salvaCarrinho(); desenhaPedido(); };
-  $$('[data-em]').forEach(function (el) { el.onchange = function () { S.endManual = S.endManual || {}; S.endManual[el.dataset.em] = el.value.trim(); }; });
+  var se = $('#selEnd'); if (se) se.onchange = function () { S.end = this.value; if (S.end === 'manual') S.focoBusca = true; salvaCarrinho(); desenhaPedido(); };
+  END.liga();
   ligaPagamento();
   var bp = $('#btnPed'); bp.disabled = !S.cart.length || S.status === 'pedido'; bp.title = S.status === 'pedido' ? 'Pedido já criado' : (S.cart.length ? 'Conferir e criar o pedido' : 'Adicione itens ao carrinho');
   var tx = $('#taxa'); if (tx) tx.onchange = function () { var v = String(this.value).trim(); v = v.indexOf(',') >= 0 ? v.replace(/\./g, '').replace(',', '.') : v; v = v === '' ? NaN : Number(v); if (!isFinite(v)) { toast('Valor de taxa inválido. Use, por exemplo, 4,99'); this.value = num(S.taxa, 2); return; } v = Math.round(v * 100) / 100; if (v < 0 || v > TAXA_MAX) { toast('Taxa de entrega deve ficar entre R$ 0,00 e ' + brl(TAXA_MAX)); this.value = num(S.taxa, 2); return; } S.taxa = v; S.taxaEd = true; salvaCarrinho(); desenhaPedido(); };
@@ -352,7 +352,7 @@ $('#pedCorpo').addEventListener('click', function (e) {
   if ((q || rm) && S.status === 'pedido') return toast('Este carrinho já virou pedido. Comece um carrinho novo.');
   if (q) { var it = S.cart[Number(q.dataset.k)]; it.qtd = Math.max(1, Math.min(99, it.qtd + Number(q.dataset.q))); }
   else if (rm) S.cart.splice(Number(rm.dataset.rm), 1);
-  else if (en) { S.entrega = en.dataset.e; if (S.entrega === 'delivery' && !S.taxaEd) S.taxa = TAXA_FLOW; }
+  else if (en) { S.entrega = en.dataset.e; if (S.entrega === 'delivery' && !S.taxaEd) S.taxa = TAXA_FLOW; if (S.entrega === 'delivery' && !S.end && !((S.ctx && S.ctx.enderecos) || []).length) { S.end = 'manual'; S.focoBusca = true; } }
   else return;
   salvaCarrinho(); desenhaPedido();
 });
@@ -565,6 +565,8 @@ function enviaLink() {
   });
 }
 var ERROS_PED = { sem_vinculo: 'Seu usuário não está vinculado a um vendedor do ERP. Peça ao administrador para fazer o vínculo.', pagamento: 'Escolha a forma de pagamento.', pagamento_nao_conferido: 'Marque "Pagamento conferido" antes de criar o pedido.', cpf: 'Informe o CPF para a nota ou escolha consumidor final.', endereco: 'Escolha ou digite o endereço de entrega.', carrinho_vazio: 'O carrinho está vazio.', lojas_misturadas: 'O carrinho tem itens de lojas diferentes: deixe só uma loja.', ja_criado: 'Este carrinho já virou pedido.', frete: 'Taxa de entrega fora do limite (até R$ 50,00).', real_bloqueado: 'A criação de pedido real ainda está em teste. Use "Simular".', ticket: 'Abra o painel pelo ticket.', usuario: 'Abra o painel pelo ticket.' };
+/* endereço digitado: busca por CEP ou rua e Enter para o próximo campo ficam em painel-endereco.js */
+var END = window.PainelEndereco ? window.PainelEndereco({ $: $, $$: $$, S: S, esc: esc, salva: function () { salvaCarrinho(); } }) : { html: function () { return ''; }, liga: function () {} };
 function enderecoPedido() {
   if (S.entrega !== 'delivery') return {};
   if (S.end === 'manual') return S.endManual || {};
