@@ -2,7 +2,7 @@
 'use strict';
 var API = 'https://prismen8n.prismeapp.com.br/webhook/benfica-painel';
 var LOJAS = { 1: 'Matriz', 4: 'Barreira' };
-var TAXA_FLOW = 4.99, TAXA_MAX = 50; /* mesma taxa fixa do Flow (TAXA_ENTREGA no ROUTER do 01); o atendente pode editar */
+var TAXA_FLOW = 4.99, TAXA_MAX = 50, VENCE_AVISO = 90; /* validade: avisa quando o lote mais próximo vence em até 90 dias */ /* mesma taxa fixa do Flow (TAXA_ENTREGA no ROUTER do 01); o atendente pode editar */
 
 /* ---------- parâmetros da URL (o Prisme acrescenta os dados do ticket) ---------- */
 var P = (function () {
@@ -28,6 +28,18 @@ function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function
 var fmtR = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 function brl(v) { return v == null || isNaN(v) ? '-' : fmtR.format(v); }
 function num(v, d) { return v == null || isNaN(v) ? '-' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); }
+function prazo(d) { /* texto relativo da validade */
+  if (d == null) return '';
+  if (d < 0) return 'vencido há ' + (-d === 1 ? '1 dia' : num(-d) + ' dias');
+  if (d === 0) return 'vence hoje';
+  if (d <= VENCE_AVISO) return 'vence em ' + (d === 1 ? '1 dia' : num(d) + ' dias');
+  var m = Math.round(d / 30.4); return 'vence em ' + (m <= 1 ? '1 mês' : num(m) + ' meses');
+}
+function tagValidade(dias, data, curto) { /* só aparece perto do vencimento ou vencido */
+  if (dias == null || dias > VENCE_AVISO) return '';
+  var t = dias < 0 ? 'Lote vencido' : (curto ? 'Vence em ' + num(dias) + ' d' : prazo(dias).replace(/^v/, 'V'));
+  return '<span class="tg ' + (dias < 0 ? 'rec' : 'par') + ' vl" title="Lote mais próximo do vencimento: ' + dt(data) + '">' + SVG.relogio + t + '</span>';
+}
 function dt(s) { if (!s) return '-'; var p = String(s).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : s; }
 function fone(t) { t = String(t || '').replace(/\D/g, ''); if (t.length === 11) return '(' + t.slice(0, 2) + ') ' + t.slice(2, 7) + '-' + t.slice(7); if (t.length === 10) return '(' + t.slice(0, 2) + ') ' + t.slice(2, 6) + '-' + t.slice(6); return t; }
 function cpfF(t) { t = String(t || '').replace(/\D/g, ''); return t.length === 11 ? t.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : t; }
@@ -42,7 +54,8 @@ var SVG = {
   trash: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
-  box: '<svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>'
+  box: '<svg viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></svg>',
+  relogio: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
 };
 var tTo;
 function toast(m) { var t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tTo); tTo = setTimeout(function () { t.classList.remove('on'); }, 2600); }
@@ -209,6 +222,7 @@ function linha(p) {
   t.push(p.estoque > 0 ? '<span class="tg ok">' + num(p.estoque) + ' un. disp.</span>' : '<span class="tg zero">Sem estoque</span>');
   if (p.estoque_outra > 0) t.push('<span class="tg" title="Estoque na outra loja">' + LOJAS[S.loja === 1 ? 4 : 1] + ': ' + num(p.estoque_outra) + '</span>');
   if (p.desconto > 0) t.push('<span class="tg of">Oferta ' + num(p.desconto, 1) + '%</span>');
+  if (p.estoque > 0 && p.validade) t.push(tagValidade(p.validade_dias, p.validade, true));
   if (p.parado) t.push('<span class="tg par" title="Com estoque e sem venda há 120 dias ou mais">Parado' + (p.dias_sem_venda != null ? ' · ' + p.dias_sem_venda + ' dias' : '') + '</span>');
   var t2 = [];
   if (p.receita) t2.push('<span class="tg rec">Retém receita</span>');
@@ -245,14 +259,15 @@ function detalhe(id) {
     if (!j.ok) { abreModal('<div class="vaz">' + esc(msgErro(j)) + '</div>'); return; }
     var p = j.produto; S.ult = p; pedeFotos([p.id]);
     var lojas = (p.lojas || []).map(function (l) {
-      return '<tr><td>' + esc(LOJAS[l.loja] || l.loja) + (l.loja === S.loja ? ' <span class="tg ok">consultando</span>' : '') + '</td><td>' + num(l.estoque) + ' un</td><td>' + (l.de > l.por ? '<s style="color:#94a3b8">' + brl(l.de) + '</s> ' : '') + '<b>' + brl(l.por) + '</b></td><td style="text-align:right">' + (l.loja === S.loja ? '<button class="bt pri pq" data-addd="1">' + SVG.cart + ' Adicionar</button>' : '') + '</td></tr>';
+      return '<tr><td>' + esc(LOJAS[l.loja] || l.loja) + (l.loja === S.loja ? ' <span class="tg ok">consultando</span>' : '') + '</td><td>' + num(l.estoque) + ' un</td><td>' + (l.de > l.por ? '<s style="color:#94a3b8">' + brl(l.de) + '</s> ' : '') + '<b>' + brl(l.por) + '</b></td><td style="text-align:right">' + (l.loja === S.loja ? '<button class="bt pri pq" data-addd="1" title="Adicionar ao pedido">' + SVG.cart + '<span class="txt"> Adicionar</span></button>' : '') + '</td></tr>';
     }).join('');
     var subs = (p.substancias || []).map(function (s) { return '<span class="tg sb" data-simd="1">' + esc(s) + '</span>'; }).join('');
     var h = '<div class="mh"><img data-id="' + p.id + '" src="' + img(p.id) + '" alt=""><div><h2>' + esc(p.nome) + '</h2><div class="tags">' +
       (p.lab ? '<span class="tg lab">' + esc(p.lab) + '</span>' : '') + (p.grupo ? '<span class="tg">' + esc(cap(p.grupo)) + (p.subgrupo ? ' · ' + esc(cap(p.subgrupo)) : '') + '</span>' : '') +
-      (p.generico ? '<span class="tg">Genérico</span>' : '') + (p.receita ? '<span class="tg rec">Retém receita</span>' : '') + (p.controlado ? '<span class="tg rec">Controlado</span>' : '') + (p.antibiotico ? '<span class="tg rec">Antibiótico</span>' : '') + (p.parado ? '<span class="tg par">Parado</span>' : '') +
+      (p.generico ? '<span class="tg">Genérico</span>' : '') + (p.receita ? '<span class="tg rec">Retém receita</span>' : '') + (p.controlado ? '<span class="tg rec">Controlado</span>' : '') + (p.antibiotico ? '<span class="tg rec">Antibiótico</span>' : '') + (p.parado ? '<span class="tg par">Parado</span>' : '') + (p.estoque > 0 && p.validade ? tagValidade(p.validade_dias, p.validade) : '') +
       '</div><div class="tags">' + subs + '<span class="tg lv">Cód ' + p.id + (p.ean ? ' · EAN ' + esc(p.ean) : '') + '</span></div></div></div>' +
       '<p class="rot" style="margin-top:16px">Preço e estoque por loja</p><table class="tb"><tr><th>Loja</th><th>Estoque</th><th>Preço</th><th></th></tr>' + lojas + '</table>' +
+      htmlValidade(p) +
       '<p class="rot" style="margin-top:16px">Custos e margem (loja ' + LOJAS[S.loja] + ')</p><div class="grade">' +
       g('Custo líquido', brl(p.custo)) + g('Custo de compra', brl(p.custo_compra)) + g('Custo médio', brl(p.custo_medio)) + g('Lucro bruto', p.lucro_bruto == null ? '-' : num(p.lucro_bruto, 1) + '%') + g('Markup', p.markup == null ? '-' : num(p.markup, 1) + '%') +
       (p.atacado > 0 ? g('Atacado', brl(p.atacado) + (p.atacado_min ? ' a partir de ' + num(p.atacado_min) : '')) : '') + '</div>' +
@@ -265,6 +280,21 @@ function detalhe(id) {
     $('#detEnv').onclick = function () { abreEnvioProduto(p); };
   });
   function g(r, v) { return '<div><small>' + esc(r) + '</small><b>' + v + '</b></div>'; }
+}
+function htmlValidade(p) {
+  var tit = '<p class="rot" style="margin-top:16px">Validade por lote</p>';
+  if (!p.controle_lote) return tit + '<div class="aviso">Este produto não tem controle de lote no ERP. Só controlados e antibióticos têm lote e validade registrados.</div>';
+  var lotes = (p.lotes || []).slice().sort(function (a, b) { return ((b.loja === S.loja) - (a.loja === S.loja)) || String(a.validade).localeCompare(String(b.validade)); });
+  if (!lotes.length) return tit + '<div class="aviso">Nenhum lote com saldo no ERP.</div>';
+  var linhas = lotes.map(function (l) {
+    var cls = l.dias < 0 ? 'rec' : (l.dias <= VENCE_AVISO ? 'par' : '');
+    return '<tr' + (l.loja === S.loja ? '' : ' class="out"') + '><td class="lj">' + esc(LOJAS[l.loja] || l.loja) + '</td><td><span class="mono">' + esc(l.lote || '-') + '</span><small class="vsub estreito">' + esc(LOJAS[l.loja] || l.loja) + '</small></td><td><b>' + dt(l.validade) + '</b>' +
+      (cls ? ' <span class="tg ' + cls + '">' + esc(prazo(l.dias)) + '</span>' : '<small class="vsub">' + esc(prazo(l.dias)) + '</small>') +
+      (l.validade_alt ? '<small class="vsub" title="O mesmo lote aparece com outra data em movimentos do ERP. O painel considera a mais próxima.">outra data no ERP: ' + dt(l.validade_alt) + '</small>' : '') + '</td><td style="text-align:right;white-space:nowrap">' + num(l.qtd) + ' un</td></tr>';
+  }).join('');
+  var dif = (p.lojas || []).filter(function (x) { var s = (p.lotes_soma || {})[String(x.loja)] || 0; return s !== (x.estoque || 0); }).map(function (x) { return LOJAS[x.loja] + ': lotes somam ' + num((p.lotes_soma || {})[String(x.loja)] || 0) + ' un e o estoque mostra ' + num(x.estoque) + ' un'; });
+  return tit + '<table class="tb tv"><tr><th class="lj">Loja</th><th>Lote</th><th>Validade</th><th style="text-align:right">Qtd</th></tr>' + linhas + '</table>' +
+    (dif.length ? '<div class="aviso" style="margin-top:8px">Conferir no ERP. ' + esc(dif.join('; ')) + '.</div>' : '');
 }
 
 /* ---------- carrinho (fase 2: fica neste navegador; fase 3 passa para o n8n) ---------- */
