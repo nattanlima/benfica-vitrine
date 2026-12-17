@@ -57,7 +57,7 @@ select:focus{border-color:var(--pri);box-shadow:0 0 0 3px rgba(0,186,112,.15)}
       var vi = D.vinculos.filter(function (x) { return String(x.user_id) === String(u.id); })[0];
       var cod = vi && vi.ativo ? vi.codigo_vendedor : 0;
       return '<div class="lin" data-u="' + esc(u.id) + '"><div class="av">' + esc(ini(u.nome)) + '</div><div class="nm"><b>' + esc(cap(u.nome)) + '</b><span>usuário ' + esc(u.id) + ' no Prisme</span></div>' +
-        '<select data-sel="' + esc(u.id) + '"><option value="0">Sem vendedor</option>' + opts + '</select><div class="st' + (cod ? ' ok' : '') + '" data-st="' + esc(u.id) + '">' + (cod ? 'vinculado' : 'sem vínculo') + '</div></div>';
+        '<select data-sel="' + esc(u.id) + '"><option value="0">Sem vendedor</option>' + (cod && !D.vendedores.some(function (v) { return String(v.id) === String(cod); }) ? '<option value="' + esc(cod) + '">Cód ' + esc(cod) + ' no ERP (fora da lista de vendedores do BotVendas)</option>' : '') + opts + '</select><div class="st' + (cod ? ' ok' : '') + '" data-st="' + esc(u.id) + '">' + (cod ? 'vinculado' : 'sem vínculo') + '</div></div>';
     }).join('');
     D.usuarios.forEach(function (u) {
       var vi = D.vinculos.filter(function (x) { return String(x.user_id) === String(u.id); })[0];
