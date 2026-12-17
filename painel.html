@@ -96,6 +96,13 @@ body.largo .chips{display:none}
 .tg.sb{background:var(--pur-s);color:var(--pur);cursor:pointer}
 .tg.sb:hover{text-decoration:underline}
 .tg.lv{background:transparent;color:var(--mut);padding:1px 2px}
+.tg svg{width:12px;height:12px;stroke-width:2.4}
+.tb.tv td{vertical-align:top}
+.tb.tv tr.out td{color:var(--sub)}
+.tb.tv .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--sub)}
+.tb.tv .vsub{display:block;color:var(--mut);font-size:11.5px;font-weight:600;margin-top:1px}
+.tb.tv .tg{margin-top:3px}
+.tb.tv .estreito{display:none}
 .pr{text-align:right;white-space:nowrap}
 .pr s{display:block;color:var(--mut);font-size:12px}
 .pr b{display:block;color:var(--tit);font-size:16px;font-weight:800}
@@ -154,6 +161,11 @@ textarea.in{resize:vertical;min-height:60px}
 #fundo.on{display:flex}
 #modal{background:var(--card);border-radius:var(--r);box-shadow:0 20px 50px rgba(0,0,0,.2);width:min(760px,100%);max-height:100%;overflow:auto;padding:18px;position:relative}
 #modal .fx{position:absolute;right:10px;top:10px}
+#fundo.on{animation:fade .16s ease-out}
+#fundo.on #modal{animation:sobe .2s cubic-bezier(.2,.8,.2,1)}
+@keyframes fade{from{opacity:0}}
+@keyframes sobe{from{opacity:0;transform:translateY(8px) scale(.985)}}
+@media (prefers-reduced-motion:reduce){#fundo.on,#fundo.on #modal,.sk{animation:none}}
 .mh{display:flex;gap:14px;align-items:flex-start;padding-right:30px}
 .mh img{width:84px;height:84px;border-radius:12px;object-fit:contain;background:#f8fafc;border:1px solid var(--borda);flex:none}
 .mh h2{margin:0;color:var(--tit);font-size:17px;font-weight:800}
@@ -189,6 +201,8 @@ body.janela #canto{display:block}
 .chips{padding:6px 8px 0}
 .cab{padding:8px 8px 0}
 }
+/* modal estreito (coluna lateral) */
+@media (max-width:480px){.tb td,.tb th{padding:7px 5px}.tb.tv .lj{display:none}.tb.tv .estreito{display:block}.tb .bt .txt{display:none}.mh .tg.lv{white-space:normal;max-width:100%}#modal{padding:14px 10px}.tb .bt.pq{padding:6px 8px}}
 </style>
 </head>
 <body class="estreito">
@@ -241,6 +255,6 @@ body.janela #canto{display:block}
 <div id="fundo"><div id="modal"></div></div>
 <div id="toast"></div>
 <div id="canto" title="Arraste para redimensionar"></div>
-<script src="painel.js?v=9"></script>
+<script src="painel.js?v=10"></script>
 </body>
 </html>
