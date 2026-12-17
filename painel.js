@@ -62,6 +62,9 @@ function toast(m, ms) { var t = $('#toast'); t.textContent = m; t.classList.add(
 var store = (function () { try { var k = '__t'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return localStorage; } catch (e) { return null; } })();
 function lsGet(k, d) { if (!store) return d; try { var v = store.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
 function lsSet(k, v) { if (!store) return; try { store.setItem(k, JSON.stringify(v)); } catch (e) {} }
+/* tema: segue o claro/escuro da plataforma; o script do Prisme manda o tema no 'estado' e quando ele muda */
+function aplicaTema(t, anima) { t = (t === 'escuro' || t === 'dark') ? 'escuro' : 'claro'; var h = document.documentElement; lsSet('benfica-tema', t); if (h.getAttribute('data-tema') === t) return; if (anima) { h.classList.add('troca-tema'); setTimeout(function () { h.classList.remove('troca-tema'); }, 450); } h.setAttribute('data-tema', t); }
+aplicaTema(new URLSearchParams(location.search).get('tema') || lsGet('benfica-tema', 'claro'));
 
 /* ---------- chamada ao n8n ---------- */
 function api(acao, extra) {
@@ -328,7 +331,7 @@ function desenhaPedido() {
     ent += '<div style="margin-top:10px;display:grid;gap:8px"><select class="sl" id="selEnd"><option value="">' + (ends.length ? 'Escolha o endereço de entrega' : 'Cliente sem endereço salvo no ERP') + '</option>' +
       ends.map(function (e) { var v = String(e.id); return '<option value="' + v + '"' + (S.end === v ? ' selected' : '') + '>' + esc(cap([e.rua, e.numero].filter(Boolean).join(', ')) + (e.bairro ? ' · ' + cap(e.bairro) : '')) + '</option>'; }).join('') + '<option value="manual"' + (S.end === 'manual' ? ' selected' : '') + '>Digitar outro endereço</option></select>' +
       (S.end === 'manual' ? END.html() : '') +
-      '<label class="lin" style="align-items:center"><span>Taxa de entrega<small style="display:block;color:#94a3b8;font-weight:500">padrão ' + brl(TAXA_FLOW) + ', pode editar</small></span><input class="in" id="taxa" inputmode="decimal" style="width:110px;text-align:right" value="' + num(S.taxa, 2) + '"></label></div>';
+      '<label class="lin" style="align-items:center"><span>Taxa de entrega<small style="display:block;color:var(--mut);font-weight:500">padrão ' + brl(TAXA_FLOW) + ', pode editar</small></span><input class="in" id="taxa" inputmode="decimal" style="width:110px;text-align:right" value="' + num(S.taxa, 2) + '"></label></div>';
   }
   $('#pedCorpo').innerHTML = cli +
     '<div class="card"><p class="rot">Itens (' + t.n + ')<span id="salvo" style="float:right;text-transform:none;letter-spacing:0;font-weight:700"></span></p>' + its + '</div>' +
@@ -608,7 +611,8 @@ if (HOST && window.innerWidth < 900) document.body.classList.add('lat');
 function manda(m) { if (HOST) try { HOST.postMessage(Object.assign({ prismePainel: 1 }, m), '*'); } catch (e) {} }
 window.addEventListener('message', function (e) {
   if (!HOST || e.source !== HOST) return; var d = e.data; if (!d || d.prismePainel !== 1) return;
-  if (d.tipo === 'estado') { document.body.classList.add('hospedado'); modo = d.modo || 'lateral'; S.hostVer = Math.max(S.hostVer, Number(d.versao) || 2); marcaModo(); }
+  if (d.tipo === 'estado') { document.body.classList.add('hospedado'); modo = d.modo || 'lateral'; S.hostVer = Math.max(S.hostVer, Number(d.versao) || 2); if (d.tema) aplicaTema(d.tema, true); marcaModo(); }
+  if (d.tipo === 'tema') aplicaTema(d.tema, true);
   if (d.tipo === 'enviado' && pend[d.pedido]) { var ok = pend[d.pedido]; delete pend[d.pedido]; ok(d); }
 });
 function marcaModo() {
