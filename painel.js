@@ -133,10 +133,13 @@ function layout() {
 }
 window.addEventListener('resize', layout);
 function abre(aba) {
-  S.aba = aba;
+  if (aba !== 'pedido' && document.body.classList.contains('lat')) { S.aba = aba; marcaAba(aba); vaiGrande(); return; }
+  S.aba = aba; marcaAba(aba);
+  if (aba === 'produtos') setTimeout(function () { $('#q').focus(); }, 0);
+}
+function marcaAba(aba) {
   $$('#abas button').forEach(function (b) { b.classList.toggle('on', b.dataset.aba === aba); });
   $$('.pn').forEach(function (p) { p.classList.toggle('on', p.id === aba); });
-  if (aba === 'produtos') setTimeout(function () { $('#q').focus(); }, 0);
 }
 $('#abas').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) abre(b.dataset.aba); });
 $('#lojas').addEventListener('click', function (e) {
@@ -249,10 +252,10 @@ $('#lista').addEventListener('click', function (e) {
 });
 
 /* ---------- detalhe ---------- */
-function abreModal(h) { $('#modal').innerHTML = '<button class="ib fx" id="fx" title="Fechar">' + SVG.x + '</button>' + h; $('#fundo').classList.add('on'); $('#fx').onclick = fechaModal; }
+function abreModal(h) { vaiGrande(); $('#modal').innerHTML = '<button class="ib fx" id="fx" title="Fechar">' + SVG.x + '</button>' + h; $('#fundo').classList.add('on'); $('#fx').onclick = fechaModal; }
 function fechaModal() { $('#fundo').classList.remove('on'); }
 $('#fundo').addEventListener('click', function (e) { if (e.target === this) fechaModal(); });
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape') fechaModal(); });
+document.addEventListener('keydown', function (e) { if (e.key !== 'Escape') return; if ($('#fundo').classList.contains('on')) return fechaModal(); if (document.body.classList.contains('hospedado') && modo !== 'lateral') manda({ tipo: 'modo', modo: 'lateral' }); });
 function detalhe(id) {
   abreModal('<div class="sk" style="height:84px"></div><div class="sk" style="height:140px"></div>');
   api('detalhe', { id: id }).then(function (j) {
@@ -596,13 +599,23 @@ $('#btnPed').addEventListener('click', abrePedido);
 
 /* ---------- janela: lateral, solta e tela cheia (o script do Prisme move o iframe) ---------- */
 var HOST = window.parent !== window ? window.parent : null, modo = 'lateral';
+var KMG = 'benfica-modo-grande';
+function modoGrande() { return lsGet(KMG, 'janela') === 'cheia' ? 'cheia' : 'janela'; }
+function vaiGrande() { if (document.body.classList.contains('lat')) manda({ tipo: 'modo', modo: modoGrande() }); }
+if (HOST && window.innerWidth < 900) document.body.classList.add('lat');
 function manda(m) { if (HOST) try { HOST.postMessage(Object.assign({ prismePainel: 1 }, m), '*'); } catch (e) {} }
 window.addEventListener('message', function (e) {
   if (!HOST || e.source !== HOST) return; var d = e.data; if (!d || d.prismePainel !== 1) return;
   if (d.tipo === 'estado') { document.body.classList.add('hospedado'); modo = d.modo || 'lateral'; S.hostVer = Math.max(S.hostVer, Number(d.versao) || 2); marcaModo(); }
   if (d.tipo === 'enviado' && pend[d.pedido]) { var ok = pend[d.pedido]; delete pend[d.pedido]; ok(d); }
 });
-function marcaModo() { document.body.classList.toggle('janela', modo === 'janela'); $$('.modos .ib').forEach(function (b) { b.classList.toggle('on', b.dataset.modo === modo); }); }
+function marcaModo() {
+  var eraLat = document.body.classList.contains('lat'), lat = document.body.classList.contains('hospedado') && modo === 'lateral';
+  document.body.classList.toggle('lat', lat);
+  if (modo === 'janela' || modo === 'cheia') lsSet(KMG, modo);
+  if (eraLat !== lat) { var r = $('#raiz'); r.classList.remove('entra'); void r.offsetWidth; r.classList.add('entra'); }
+  if (!lat && eraLat) { if (!S.aba || S.aba === 'pedido') S.aba = 'produtos'; marcaAba(S.aba); if (S.aba === 'produtos') setTimeout(function () { $('#q').focus(); }, 60); }
+  document.body.classList.toggle('janela', modo === 'janela'); $$('.modos .ib').forEach(function (b) { b.classList.toggle('on', b.dataset.modo === modo); }); }
 $('.modos').addEventListener('click', function (e) { var b = e.target.closest('[data-modo]'); if (b) manda({ tipo: 'modo', modo: b.dataset.modo }); });
 $('#arrasta').addEventListener('dblclick', function () { if (document.body.classList.contains('hospedado')) manda({ tipo: 'modo', modo: modo === 'cheia' ? 'janela' : 'cheia' }); });
 function arrasto(el, tipo) {
@@ -620,6 +633,7 @@ function arrasto(el, tipo) {
 arrasto($('#arrasta'), 'mover'); arrasto($('#canto'), 'redimensionar');
 
 /* ---------- início ---------- */
+$('#lanca').addEventListener('click', function (e) { var b = e.target.closest('[data-vai]'); if (b) abre(b.dataset.vai); });
 marcaLoja(); layout(); titulo(); desenhaPedido(); manda({ tipo: 'ola' });
 if (!P.k) { $('#lista').innerHTML = '<div class="vaz">' + ERROS.chave + '. Confira a URL configurada na conexão.</div>'; $('#cliCorpo').innerHTML = '<div class="vaz">' + ERROS.chave + '.</div>'; return; }
 contexto(); carregaCarrinho();
