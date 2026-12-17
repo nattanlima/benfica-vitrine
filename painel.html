@@ -102,7 +102,8 @@ body.largo .chips{display:none}
 .tb.tv .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--sub)}
 .tb.tv .vsub{display:block;color:var(--mut);font-size:11.5px;font-weight:600;margin-top:1px}
 .tb.tv .tg{margin-top:3px}
-.tb.tv .estreito{display:none}
+.tb.tv .estreito,.tb.tp .estreito{display:none}
+.tb.tp .vsub{color:var(--mut);font-size:11.5px;font-weight:600;margin-top:2px}
 .pr{text-align:right;white-space:nowrap}
 .pr s{display:block;color:var(--mut);font-size:12px}
 .pr b{display:block;color:var(--tit);font-size:16px;font-weight:800}
@@ -160,7 +161,7 @@ textarea.in{resize:vertical;min-height:60px}
 #fundo{position:fixed;inset:0;background:rgba(15,23,42,.35);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
 #fundo.on{display:flex}
 #modal{background:var(--card);border-radius:var(--r);box-shadow:0 20px 50px rgba(0,0,0,.2);width:min(760px,100%);max-height:100%;overflow:auto;padding:18px;position:relative}
-#modal .fx{position:absolute;right:10px;top:10px}
+#modal .fx{position:absolute;right:10px;top:10px;z-index:2;background:var(--card)}
 #fundo.on{animation:fade .16s ease-out}
 #fundo.on #modal{animation:sobe .2s cubic-bezier(.2,.8,.2,1)}
 @keyframes fade{from{opacity:0}}
@@ -168,7 +169,9 @@ textarea.in{resize:vertical;min-height:60px}
 @media (prefers-reduced-motion:reduce){#fundo.on,#fundo.on #modal,.sk{animation:none}}
 .mh{display:flex;gap:14px;align-items:flex-start;padding-right:30px}
 .mh img{width:84px;height:84px;border-radius:12px;object-fit:contain;background:#f8fafc;border:1px solid var(--borda);flex:none}
-.mh h2{margin:0;color:var(--tit);font-size:17px;font-weight:800}
+.mh>div{min-width:0;flex:1}
+.mh .tg{max-width:100%}
+.mh h2{margin:0;color:var(--tit);font-size:17px;font-weight:800;overflow-wrap:anywhere}
 table.tb{width:100%;border-collapse:collapse;font-size:13px}
 .tb th{text-align:left;color:var(--mut);font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;padding:6px 8px;border-bottom:1px solid var(--borda)}
 .tb td{padding:8px;border-bottom:1px solid var(--borda);color:var(--tit)}
@@ -202,7 +205,7 @@ body.janela #canto{display:block}
 .cab{padding:8px 8px 0}
 }
 /* modal estreito (coluna lateral) */
-@media (max-width:480px){.tb td,.tb th{padding:7px 5px}.tb.tv .lj{display:none}.tb.tv .estreito{display:block}.tb .bt .txt{display:none}.mh .tg.lv{white-space:normal;max-width:100%}#modal{padding:14px 10px}.tb .bt.pq{padding:6px 8px}}
+@media (max-width:480px){.tb td,.tb th{padding:7px 5px}.tb.tv .lj,.tb.tp .es{display:none}.tb.tv .estreito,.tb.tp .estreito{display:block}.tb .bt .txt{display:none}.mh .tg.lv{white-space:normal;max-width:100%}#modal{padding:14px 10px}.tb .bt.pq{padding:6px 8px}.mh{gap:10px}.mh img{width:56px;height:56px}.mh h2{font-size:15px}#modal .bt{white-space:normal;text-align:left;height:auto;min-height:34px}}
 </style>
 </head>
 <body class="estreito">
@@ -255,6 +258,6 @@ body.janela #canto{display:block}
 <div id="fundo"><div id="modal"></div></div>
 <div id="toast"></div>
 <div id="canto" title="Arraste para redimensionar"></div>
-<script src="painel.js?v=11"></script>
+<script src="painel.js?v=12"></script>
 </body>
 </html>
