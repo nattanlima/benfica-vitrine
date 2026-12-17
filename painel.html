@@ -222,6 +222,23 @@ body.lat .lanca{display:block}
 .lnc2 svg{width:14px;height:14px}
 #raiz.entra #corpo{animation:fade .22s ease-out}
 @media (prefers-reduced-motion:reduce){#raiz.entra #corpo{animation:none}}
+/* endereço digitado: busca por CEP ou rua */
+.endm{display:grid;gap:6px}
+.endm .g2{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.endm .g2 .in{min-width:0;grid-column:span 3}
+.endm .g2 .f-rua,.endm .g2 .f-ref{grid-column:1/-1}
+.endm .g2 .f-numero{grid-column:span 2}
+.endm .g2 .f-comp{grid-column:span 4}
+.bEnd{height:40px}
+.bEnd:focus-within{border-color:var(--pri);box-shadow:0 0 0 3px rgba(0,186,112,.15)}
+.mEnd{color:var(--mut);font-size:11.5px;font-weight:600;line-height:1.35}
+.mEnd.ok{color:var(--pri-h)}
+.mEnd.erro{color:var(--ora)}
+.sug{border:1px solid #e2e8f0;border-radius:var(--rb);background:#fff;box-shadow:0 10px 24px rgba(15,23,42,.08);padding:4px;max-height:236px;overflow:auto;animation:fade .14s ease-out}
+.sug button{display:block;width:100%;text-align:left;padding:7px 9px;border-radius:8px;transition:background .12s}
+.sug button.on,.sug button:hover{background:var(--pri-s)}
+.sug b{display:block;color:var(--tit);font-size:12.5px;font-weight:700}
+.sug span{display:block;color:var(--sub);font-size:11.5px;margin-top:1px}
 /* modal estreito (coluna lateral) */
 @media (max-width:480px){.tb td,.tb th{padding:7px 5px}.tb.tv .lj,.tb.tp .es{display:none}.tb.tv .estreito,.tb.tp .estreito{display:block}.tb .bt .txt{display:none}.mh .tg.lv{white-space:normal;max-width:100%}#modal{padding:14px 10px}.tb .bt.pq{padding:6px 8px}.mh{gap:10px}.mh img{width:56px;height:56px}.mh h2{font-size:15px}#modal .bt{white-space:normal;text-align:left;height:auto;min-height:34px}}
 </style>
@@ -280,6 +297,7 @@ body.lat .lanca{display:block}
 <div id="fundo"><div id="modal"></div></div>
 <div id="toast"></div>
 <div id="canto" title="Arraste para redimensionar"></div>
-<script src="painel.js?v=13"></script>
+<script src="painel-endereco.js?v=14"></script>
+<script src="painel.js?v=14"></script>
 </body>
 </html>
