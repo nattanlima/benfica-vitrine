@@ -308,7 +308,7 @@ function desenhaPedido() {
   $$('[data-em]').forEach(function (el) { el.onchange = function () { S.endManual = S.endManual || {}; S.endManual[el.dataset.em] = el.value.trim(); }; });
   ligaPagamento();
   var bp = $('#btnPed'); bp.disabled = !S.cart.length || S.status === 'pedido'; bp.title = S.status === 'pedido' ? 'Pedido já criado' : (S.cart.length ? 'Conferir e criar o pedido' : 'Adicione itens ao carrinho');
-  var tx = $('#taxa'); if (tx) tx.onchange = function () { var v = String(this.value).trim(); v = v.indexOf(',') >= 0 ? v.replace(/\./g, '').replace(',', '.') : v; v = Math.round((Number(v) || 0) * 100) / 100; if (v < 0 || v > TAXA_MAX) { toast('Taxa de entrega deve ficar entre R$ 0,00 e ' + brl(TAXA_MAX)); this.value = num(S.taxa, 2); return; } S.taxa = v; S.taxaEd = true; salvaCarrinho(); desenhaPedido(); };
+  var tx = $('#taxa'); if (tx) tx.onchange = function () { var v = String(this.value).trim(); v = v.indexOf(',') >= 0 ? v.replace(/\./g, '').replace(',', '.') : v; v = v === '' ? NaN : Number(v); if (!isFinite(v)) { toast('Valor de taxa inválido. Use, por exemplo, 4,99'); this.value = num(S.taxa, 2); return; } v = Math.round(v * 100) / 100; if (v < 0 || v > TAXA_MAX) { toast('Taxa de entrega deve ficar entre R$ 0,00 e ' + brl(TAXA_MAX)); this.value = num(S.taxa, 2); return; } S.taxa = v; S.taxaEd = true; salvaCarrinho(); desenhaPedido(); };
   $('#obs').oninput = function () { S.obs = this.value; salvaCarrinho(); };
 }
 $('#pedCorpo').addEventListener('click', function (e) {
