@@ -4,7 +4,7 @@
    "benfica-vitrine/painel"; qualquer outro iframe ou empresa do bot fica igual. */
 (function () {
   if (window.__benficaPainel) return;
-  window.__benficaPainel = 3;
+  window.__benficaPainel = 4;
   var ALVO = /benfica-vitrine\/painel/;
   var CHAVE = 'benficaPainelGeo';
   var G = (function () { try { return JSON.parse(localStorage.getItem(CHAVE) || '{}') || {}; } catch (e) { return {}; } })();
@@ -42,16 +42,16 @@
       }
     }
   }
-  var SOMBRA = ';z-index:1302;border:0;border-radius:16px;box-shadow:0 24px 64px rgba(15,23,42,.28);background:#fafafa';
+  function SOMBRA() { var e = localStorage.getItem('layout-theme') === 'dark'; return ';z-index:1302;border:0;border-radius:16px;box-shadow:0 24px 64px rgba(' + (e ? '0,0,0,.6' : '15,23,42,.28') + ');background:' + (e ? '#141414' : '#fafafa'); }
   function aplica(f) {
     if (!f.hasAttribute('data-css-orig')) f.setAttribute('data-css-orig', f.style.cssText || '');
     var base = f.getAttribute('data-css-orig');
     sobe(f, modo !== 'lateral');
     if (modo === 'janela') {
       limita();
-      f.style.cssText = base + ';position:fixed;left:' + G.x + 'px;top:' + G.y + 'px;width:' + G.w + 'px;height:' + G.h + 'px' + SOMBRA;
+      f.style.cssText = base + ';position:fixed;left:' + G.x + 'px;top:' + G.y + 'px;width:' + G.w + 'px;height:' + G.h + 'px' + SOMBRA();
     } else if (modo === 'cheia') {
-      f.style.cssText = base + ';position:fixed;left:8px;top:8px;width:calc(100vw - 16px);height:calc(100vh - 16px)' + SOMBRA;
+      f.style.cssText = base + ';position:fixed;left:8px;top:8px;width:calc(100vw - 16px);height:calc(100vh - 16px)' + SOMBRA();
     } else {
       f.style.cssText = base;
     }
@@ -101,7 +101,16 @@
       return passos;
     }).then(function () { fim(true); }, function (e) { fim(false, String((e && e.message) || e).slice(0, 200)); });
   }
-  function estado(src) { try { src.postMessage({ prismePainel: 1, tipo: 'estado', modo: modo, versao: 3, revisao: 2 }, '*'); } catch (e) {} }
+  /* v4: o painel segue o tema claro/escuro da plataforma (localStorage layout-theme) */
+  function tema() { try { return localStorage.getItem('layout-theme') === 'dark' ? 'escuro' : 'claro'; } catch (e) { return 'claro'; } }
+  var temaVisto = tema();
+  function estado(src) { try { src.postMessage({ prismePainel: 1, tipo: 'estado', modo: modo, tema: tema(), versao: 4, revisao: 1 }, '*'); } catch (e) {} }
+  setInterval(function () {
+    var t = tema(); if (t === temaVisto) return; temaVisto = t;
+    if (atual && atual.isConnected && modo !== 'lateral') aplica(atual);
+    var fs = document.querySelectorAll('iframe');
+    for (var i = 0; i < fs.length; i++) if (ALVO.test(fs[i].src || '')) try { fs[i].contentWindow.postMessage({ prismePainel: 1, tipo: 'tema', tema: t }, '*'); } catch (e) {}
+  }, 800);
   window.addEventListener('message', function (e) {
     var d = e.data;
     if (!d || d.prismePainel !== 1) return;
