@@ -58,7 +58,7 @@ var SVG = {
   relogio: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
 };
 var tTo;
-function toast(m) { var t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tTo); tTo = setTimeout(function () { t.classList.remove('on'); }, 2600); }
+function toast(m, ms) { var t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tTo); tTo = setTimeout(function () { t.classList.remove('on'); }, ms || 2600); }
 var store = (function () { try { var k = '__t'; localStorage.setItem(k, '1'); localStorage.removeItem(k); return localStorage; } catch (e) { return null; } })();
 function lsGet(k, d) { if (!store) return d; try { var v = store.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }
 function lsSet(k, v) { if (!store) return; try { store.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -303,7 +303,10 @@ function addCarrinho(p) {
   if (S.status === 'pedido') return toast('Este carrinho já virou pedido. Comece um carrinho novo.');
   var it = S.cart.filter(function (x) { return x.id === p.id && x.loja === S.loja; })[0];
   if (it) it.qtd += 1; else S.cart.push({ id: p.id, nome: p.nome, preco: p.por, de: p.de, qtd: 1, loja: S.loja, receita: !!p.receita, estoque: p.estoque });
-  if (p.estoque <= 0) toast('Adicionado, mas sem estoque na loja ' + LOJAS[S.loja]); else toast('Adicionado ao pedido');
+  if (p.estoque <= 0) toast('Adicionado, mas sem estoque na loja ' + LOJAS[S.loja]);
+  else if (p.validade && p.validade_dias < 0) toast('Adicionado. Atenção: há lote vencido em estoque (' + dt(p.validade) + '). Confira o lote ao separar.', 6000);
+  else if (p.validade && p.validade_dias <= VENCE_AVISO) toast('Adicionado. O lote mais próximo vence em ' + dt(p.validade) + '.', 4500);
+  else toast('Adicionado ao pedido');
   salvaCarrinho(); desenhaPedido();
 }
 function totais() { var sub = S.cart.reduce(function (s, i) { return s + i.preco * i.qtd; }, 0); var tx = S.entrega === 'delivery' ? (Number(S.taxa) || 0) : 0; return { sub: sub, tx: tx, tot: sub + tx, n: S.cart.reduce(function (s, i) { return s + i.qtd; }, 0) }; }
